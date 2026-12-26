@@ -2,6 +2,7 @@
   const DATA = window.APP_DATA;
   const STORE = window.APP_STORE;
   const EXAM = window.APP_EXAM;
+  const MINDMAP = window.APP_MINDMAP;
 
   const TABS = [
     { id: 'practice', label: 'التدريب الذكي' },
@@ -17,6 +18,11 @@
     { id: 'predicted', label: 'متوقع جديد' },
   ];
 
+  const SUN_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  const MOON_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
   const state = {
     activeTab: 'practice',
 
@@ -25,10 +31,10 @@
     practiceUnit: 'all',
     practiceIdx: 0,
     practiceAnswers: {},
-    customQuiz: null, // { title, questions }
+    customQuiz: null,
 
     // Exam view
-    examPhase: 'setup', // 'setup' | 'running' | 'results'
+    examPhase: 'setup',
     examLength: 50,
     examTimed: true,
     examQuestions: [],
@@ -42,7 +48,10 @@
     // Mind maps view
     activeMapId: DATA.MIND_MAPS[0].id,
     expandedNodes: { [DATA.MIND_MAPS[0].root.nodeId]: true },
-    mmResizeObserver: null,
+    mmFullscreen: false,
+    mmToast: null,
+    mmToastTimerId: null,
+    mmController: null,
 
     // Mistakes view
     mistakeDrillQueue: null,
@@ -58,6 +67,7 @@
   const navEl = document.getElementById('nav-tabs');
   const themeBtnEl = document.getElementById('theme-toggle');
   const mainEl = document.getElementById('main-content');
+  const modalRootEl = document.getElementById('modal-root');
 
   function esc(str) {
     return String(str)
@@ -96,10 +106,18 @@
     }, 1000);
   }
 
-  function disconnectMindMapObserver() {
-    if (state.mmResizeObserver) {
-      state.mmResizeObserver.disconnect();
-      state.mmResizeObserver = null;
+  function destroyMindMapController() {
+    if (state.mmController) {
+      state.mmController.destroy();
+      state.mmController = null;
+    }
+  }
+
+  function setModalOpen(open) {
+    if (open) {
+      document.body.classList.add('modal-open');
+    } else {
+      document.body.classList.remove('modal-open');
     }
   }
 
@@ -128,8 +146,14 @@
       );
     }).join('');
 
-    themeBtnEl.textContent =
-      STORE.getTheme() === 'light' ? 'أبيض / أسود' : 'أسود / أبيض';
+    const isDark = STORE.getTheme() === 'dark';
+    themeBtnEl.innerHTML = isDark
+      ? SUN_ICON + '<span>نهاري</span>'
+      : MOON_ICON + '<span>ليلي</span>';
+    themeBtnEl.setAttribute(
+      'aria-label',
+      isDark ? 'التبديل إلى الوضع النهاري (T)' : 'التبديل إلى الوضع الليلي (T)'
+    );
   }
 
   // =========================================================
@@ -168,7 +192,7 @@
         let markHtml = '';
         if (reveal && isAnswered) {
           if (isCorrectOption) {
-            cls += ' is-solid';
+            cls += ' is-correct';
             markHtml = '<span class="option-mark" aria-label="إجابة صحيحة">✓</span>';
           } else if (isSelected && !isCorrectOption) {
             cls += ' is-wrong';
@@ -177,7 +201,7 @@
             cls += ' is-faded';
           }
         } else if (!reveal && isSelected) {
-          cls += ' is-solid';
+          cls += ' is-selected';
         }
 
         const keyLabel = isMcq
@@ -259,7 +283,7 @@
       shortcutKeys +
       '<span>[Space] تخطي / التالي</span>' +
       '<span>[→ / ⌫] السابق</span>' +
-      '<span>[T] أبيض/أسود</span>' +
+      '<span>[T] نهاري/ليلي</span>' +
       '</div>' +
       '</div>'
     );
@@ -376,7 +400,7 @@
         (selIdx !== null ? 'التالي' : 'تخطي') +
         '</button>' +
         '</div>' +
-        '<div class="row-wrap" style="font-size:12px">' +
+        '<div class="row-wrap" style="font-size:12.5px">' +
         (answered > 0
           ? '<span class="muted tabular">الدقة: ' +
             correct +
@@ -469,12 +493,12 @@
   }
 
   function renderExamView() {
-    // PHASE 1: SETUP (3 controls only)
+    // PHASE 1: SETUP
     if (state.examPhase === 'setup') {
       const history = STORE.getExamHistory();
       const lastAttemptHtml =
         history.length > 0
-          ? '<div class="row-between" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border);font-size:12px">' +
+          ? '<div class="row-between" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border);font-size:12.5px">' +
             '<span class="muted">آخر محاولة</span>' +
             '<strong class="tabular">' +
             history[0].correct +
@@ -486,11 +510,11 @@
           : '';
 
       mainEl.innerHTML =
-        '<section class="container-xs" style="padding:16px 0">' +
+        '<section class="container-xs" style="padding:12px 0">' +
         '<div class="card">' +
         '<div class="row-between" style="margin-bottom:22px">' +
         '<h1 class="exam-setup-title">الامتحان المتوقع</h1>' +
-        '<span class="muted" style="font-size:12px">نمط 5 سنوات • 10 وحدات</span>' +
+        '<span class="tag">نمط 5 سنوات • 10 وحدات</span>' +
         '</div>' +
         '<div style="margin-bottom:18px">' +
         '<div class="field-label">عدد الأسئلة</div>' +
@@ -512,7 +536,7 @@
         (!state.examTimed ? ' is-active' : '') +
         '" data-exam-timed="false">بدون مؤقت</button>' +
         '</div></div>' +
-        '<button type="button" class="btn btn-primary" style="width:100%;padding:13px;font-size:16px" data-action="exam-start">ابدأ الامتحان المتوقع</button>' +
+        '<button type="button" class="btn btn-primary" style="width:100%;min-height:50px;font-size:16px" data-action="exam-start">ابدأ الامتحان المتوقع</button>' +
         lastAttemptHtml +
         '</div></section>';
       return;
@@ -555,14 +579,21 @@
           .join('');
 
         navDrawerHtml =
+          '<div class="nav-drawer-backdrop" data-action="exam-close-nav"></div>' +
           '<div class="container-narrow">' +
-          '<div class="card" style="padding:16px">' +
-          '<div class="row-between" style="margin-bottom:12px;font-size:12px">' +
-          '<strong>التنقل السريع</strong>' +
-          '<div class="row-wrap muted" style="gap:12px">' +
-          '<span><span class="legend-dot" style="background:var(--active-bg)"></span>مُجاب</span>' +
-          '<span><span class="legend-dot" style="border:1.5px dashed var(--border-strong)"></span>مُتخطى</span>' +
-          '<span><span class="legend-dot" style="border:1px solid var(--border)"></span>لم يُعرض</span>' +
+          '<div class="nav-drawer-panel">' +
+          '<div class="nav-drawer-handle"></div>' +
+          '<div class="row-between" style="margin-bottom:12px;font-size:12.5px">' +
+          '<strong>خريطة الأسئلة (' +
+          answeredCount +
+          '/' +
+          qs.length +
+          ')</strong>' +
+          '<div class="row-wrap muted" style="gap:10px;font-size:11.5px">' +
+          '<span><span class="legend-dot" style="background:var(--accent)"></span>مُجاب</span>' +
+          '<span><span class="legend-dot" style="border:1.5px dashed var(--wrong-fg);background:var(--wrong-bg)"></span>مُتخطى</span>' +
+          '<span><span class="legend-dot" style="border:1px solid var(--border);background:var(--surface)"></span>لم يُعرض</span>' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-action="exam-close-nav">إغلاق</button>' +
           '</div></div>' +
           '<div class="nav-grid">' +
           squares +
@@ -585,15 +616,16 @@
         '>السابق</button>' +
         nextBtnHtml +
         '</div>' +
-        '<span class="muted" style="font-size:12px">' +
-        (selIdx !== null ? 'تم حفظ الإجابة' : 'لم تُجب بعد') +
+        '<span class="muted" style="font-size:12.5px">' +
+        (selIdx !== null ? '✓ تم حفظ الإجابة' : 'لم تُجب بعد') +
         '</span>';
 
       mainEl.innerHTML =
         '<section class="stack-sm">' +
+        '<div class="exam-sticky-bar">' +
         '<div class="container-narrow">' +
         '<div class="banner row-between">' +
-        '<div class="row-wrap" style="gap:12px;font-size:13px">' +
+        '<div class="row-wrap" style="gap:10px;font-size:13px">' +
         '<strong class="tabular">أجبت: ' +
         answeredCount +
         ' / ' +
@@ -609,11 +641,12 @@
         '<button type="button" class="btn btn-sm' +
         (state.examNavOpen ? ' btn-primary' : ' btn-ghost') +
         '" data-action="exam-toggle-nav">خريطة الأسئلة</button>' +
-        '<button type="button" class="btn btn-sm btn-primary" data-action="exam-finish">تسليم الامتحان</button>' +
-        '</div></div></div>' +
-        '<div class="container-narrow"><div class="progress-track"><div class="progress-fill" style="width:' +
+        '<button type="button" class="btn btn-sm btn-primary" data-action="exam-finish">تسليم</button>' +
+        '</div></div>' +
+        '<div class="progress-track"><div class="progress-fill" style="width:' +
         progressPct +
-        '%"></div></div></div>' +
+        '%"></div></div>' +
+        '</div></div>' +
         navDrawerHtml +
         renderQuestionCardHtml({
           question: current,
@@ -668,12 +701,12 @@
       const barsHtml = unitRows
         .map(function (row) {
           return (
-            '<div style="display:flex;flex-direction:column;gap:4px">' +
+            '<div style="display:flex;flex-direction:column;gap:5px">' +
             '<div class="row-between" style="font-size:14px">' +
-            '<span style="font-weight:500">' +
+            '<span style="font-weight:600">' +
             esc(DATA.UNIT_MAP[row.unitId].name) +
             '</span>' +
-            '<span class="muted tabular" style="font-size:12px;font-weight:600">' +
+            '<span class="muted tabular" style="font-size:12.5px;font-weight:600">' +
             row.correct +
             '/' +
             row.total +
@@ -691,20 +724,20 @@
 
       const actionsHtml =
         (missed.length > 0
-          ? '<button type="button" class="btn btn-primary" style="flex:1;padding:12px" data-action="exam-review-mistakes">راجع أخطاء هذا الامتحان (' +
+          ? '<button type="button" class="btn btn-primary" style="flex:1;min-height:48px" data-action="exam-review-mistakes">راجع أخطاء هذا الامتحان (' +
             missed.length +
             ')</button>'
           : '') +
         '<button type="button" class="btn' +
         (missed.length === 0 ? ' btn-primary' : '') +
-        '" style="flex:1;padding:12px;border-color:var(--border-strong);font-weight:700" data-action="exam-start">امتحان متوقع جديد</button>';
+        '" style="flex:1;min-height:48px;border-color:var(--border-strong);font-weight:700" data-action="exam-start">امتحان متوقع جديد</button>';
 
       mainEl.innerHTML =
         '<section class="container-narrow">' +
         '<div class="card">' +
         '<div class="row-between" style="padding-bottom:20px;border-bottom:1px solid var(--border)">' +
         '<div>' +
-        '<div class="muted" style="font-size:12px">نتيجة الامتحان المتوقع</div>' +
+        '<div class="muted" style="font-size:12.5px">نتيجة الامتحان المتوقع</div>' +
         '<div class="score-big tabular">' +
         correct +
         ' / ' +
@@ -719,7 +752,7 @@
         (isReady ? '✓ جاهز للامتحان' : 'تحتاج مراجعة مركزة') +
         '</div></div>' +
         '<div style="margin-top:20px">' +
-        '<div class="row-between muted" style="font-size:12px;font-weight:600;margin-bottom:12px">' +
+        '<div class="row-between muted" style="font-size:12.5px;font-weight:600;margin-bottom:12px">' +
         '<span>الأداء حسب الوحدة (من الأضعف إلى الأقوى)</span><span>الدقة</span></div>' +
         '<div class="stack-sm">' +
         barsHtml +
@@ -758,7 +791,7 @@
   }
 
   // =========================================================
-  // VIEW 3: INTERACTIVE EXAM MIND MAPS (الخرائط الذهنية)
+  // VIEW 3: TRUE INTERACTIVE VISUAL MIND MAPS (الخرائط الذهنية)
   // =========================================================
   function getActiveMap() {
     for (let i = 0; i < DATA.MIND_MAPS.length; i++) {
@@ -778,74 +811,67 @@
     return ids;
   }
 
-  function isTrapTag(tag) {
-    return tag === 'فخ' || tag === 'فخ نفي' || tag === 'فخ تبديل';
+  function showMindMapToast(msg) {
+    state.mmToast = msg;
+    const toastEl = document.getElementById('mm-toast');
+    if (toastEl) {
+      toastEl.textContent = msg;
+      toastEl.style.display = 'block';
+    }
+    if (state.mmToastTimerId !== null) window.clearTimeout(state.mmToastTimerId);
+    state.mmToastTimerId = window.setTimeout(function () {
+      state.mmToast = null;
+      const el = document.getElementById('mm-toast');
+      if (el) el.style.display = 'none';
+    }, 2400);
   }
 
-  function drawMindMapConnectors() {
-    const canvas = document.getElementById('mm-canvas');
-    const svg = document.getElementById('mm-svg');
-    if (!canvas || !svg) return;
+  function buildMindMapViewportHtml(allExpanded, isFullscreen) {
+    return (
+      '<div class="mm-viewport" id="mm-viewport">' +
+      '<div class="mm-hint-badge">اسحب للتنقل • قرّب بإصبعين • اضغط الفرع للتوسيع</div>' +
+      '<div class="mm-toast" id="mm-toast" style="display:' +
+      (state.mmToast ? 'block' : 'none') +
+      '">' +
+      esc(state.mmToast || '') +
+      '</div>' +
+      '<div class="mm-world" id="mm-world"></div>' +
+      '<div class="mm-controls" role="toolbar" aria-label="أدوات الخريطة الذهنية">' +
+      '<button type="button" class="mm-ctrl-btn" data-action="mm-zoom-in" title="تكبير" aria-label="تكبير">+</button>' +
+      '<button type="button" class="mm-ctrl-btn" data-action="mm-zoom-out" title="تصغير" aria-label="تصغير">−</button>' +
+      '<button type="button" class="mm-ctrl-btn" data-action="mm-fit">ملاءمة</button>' +
+      '<span class="mm-ctrl-sep"></span>' +
+      '<button type="button" class="mm-ctrl-btn" data-action="mm-toggle-all">' +
+      (allExpanded ? 'طي الكل' : 'توسيع الكل') +
+      '</button>' +
+      '<span class="mm-ctrl-sep"></span>' +
+      '<button type="button" class="mm-ctrl-btn" data-action="mm-fullscreen">' +
+      (isFullscreen ? 'إغلاق الملء' : 'ملء الشاشة') +
+      '</button>' +
+      '<button type="button" class="mm-ctrl-btn is-accent" data-action="mm-save-png">حفظ كصورة</button>' +
+      '</div></div>'
+    );
+  }
+
+  function mountMindMapCanvas(shouldFit) {
+    destroyMindMapController();
+    const viewportEl = document.getElementById('mm-viewport');
+    const worldEl = document.getElementById('mm-world');
+    if (!viewportEl || !worldEl) return;
 
     const map = getActiveMap();
-    const cRect = canvas.getBoundingClientRect();
-    svg.setAttribute('width', String(canvas.scrollWidth));
-    svg.setAttribute('height', String(canvas.scrollHeight));
-
-    const paths = [];
-
-    function walk(parent) {
-      if (!state.expandedNodes[parent.nodeId] || !parent.children) return;
-      const parentEl = canvas.querySelector('[data-node-id="' + parent.nodeId + '"]');
-      if (!parentEl) return;
-
-      const pRect = parentEl.getBoundingClientRect();
-      const x1 = pRect.left - cRect.left + canvas.scrollLeft;
-      const y1 = pRect.top - cRect.top + pRect.height / 2 + canvas.scrollTop;
-
-      for (let i = 0; i < parent.children.length; i++) {
-        const child = parent.children[i];
-        const childEl = canvas.querySelector('[data-node-id="' + child.nodeId + '"]');
-        if (childEl) {
-          const chRect = childEl.getBoundingClientRect();
-          const x2 = chRect.right - cRect.left + canvas.scrollLeft;
-          const y2 = chRect.top - cRect.top + chRect.height / 2 + canvas.scrollTop;
-          if (x1 > x2 + 6) {
-            const midX = (x1 + x2) / 2;
-            const d =
-              'M ' +
-              x1 +
-              ' ' +
-              y1 +
-              ' C ' +
-              midX +
-              ' ' +
-              y1 +
-              ', ' +
-              midX +
-              ' ' +
-              y2 +
-              ', ' +
-              x2 +
-              ' ' +
-              y2;
-            paths.push(
-              '<path d="' +
-                d +
-                '" fill="none" stroke="var(--border-strong)" stroke-width="1.25" stroke-opacity="0.45"></path>'
-            );
-          }
-        }
-        walk(child);
-      }
-    }
-
-    walk(map.root);
-    svg.innerHTML = paths.join('');
+    state.mmController = MINDMAP.createController({
+      viewportEl: viewportEl,
+      worldEl: worldEl,
+      onToggleNode: function (nodeId) {
+        state.expandedNodes[nodeId] = !state.expandedNodes[nodeId];
+        renderMindMapsView(true);
+      },
+    });
+    state.mmController.renderTree(map, state.expandedNodes, shouldFit !== false);
   }
 
-  function renderMindMapsView() {
-    disconnectMindMapObserver();
+  function renderMindMapsView(shouldFit) {
     const map = getActiveMap();
     const expandableIds = collectExpandableIds(map.root);
     const allExpanded = expandableIds.every(function (id) {
@@ -867,128 +893,58 @@
       );
     }).join('');
 
-    const rootOpen = Boolean(state.expandedNodes[map.root.nodeId]);
+    if (state.mmFullscreen) {
+      setModalOpen(true);
+      mainEl.innerHTML =
+        '<section class="stack-md"><div class="mm-selector-strip">' +
+        selectorHtml +
+        '</div></section>';
 
-    let branchesHtml = '';
-    if (rootOpen && map.root.children) {
-      branchesHtml =
-        '<div class="mm-branches">' +
-        map.root.children
-          .map(function (branch) {
-            const isOpen = Boolean(state.expandedNodes[branch.nodeId]);
-            const childCount = branch.children ? branch.children.length : 0;
-
-            let leavesHtml = '';
-            if (isOpen && branch.children) {
-              leavesHtml =
-                '<div class="mm-leaves">' +
-                branch.children
-                  .map(function (leaf) {
-                    const trapCls = isTrapTag(leaf.tag) ? ' is-trap' : '';
-                    const tagHtml = leaf.tag
-                      ? '<span class="mm-mini-tag">' + esc(leaf.tag) + '</span>'
-                      : '';
-                    return (
-                      '<div class="mm-leaf' +
-                      trapCls +
-                      '" data-node-id="' +
-                      leaf.nodeId +
-                      '">' +
-                      '<span>' +
-                      esc(leaf.title) +
-                      '</span>' +
-                      tagHtml +
-                      '</div>'
-                    );
-                  })
-                  .join('') +
-                '</div>';
-            }
-
-            return (
-              '<div class="mm-branch-row">' +
-              '<button type="button" class="mm-branch-btn' +
-              (isOpen ? ' is-open' : '') +
-              '" data-node-id="' +
-              branch.nodeId +
-              '" data-toggle-node="' +
-              branch.nodeId +
-              '">' +
-              '<span style="display:flex;align-items:center;gap:8px">' +
-              '<span class="mm-toggle-icon">' +
-              (isOpen ? '−' : '+') +
-              '</span>' +
-              '<span>' +
-              esc(branch.title) +
-              '</span></span>' +
-              '<span style="display:flex;align-items:center;gap:4px;flex-shrink:0">' +
-              (branch.tag
-                ? '<span class="mm-mini-tag" style="border:1px solid var(--border);background:transparent">' +
-                  esc(branch.tag) +
-                  '</span>'
-                : '') +
-              (!isOpen && childCount > 0
-                ? '<span class="muted tabular" style="font-size:11px">(' +
-                  childCount +
-                  ')</span>'
-                : '') +
-              '</span></button>' +
-              leavesHtml +
-              '</div>'
-            );
-          })
-          .join('') +
+      modalRootEl.innerHTML =
+        '<div class="mm-fullscreen-modal" role="dialog" aria-modal="true" aria-label="' +
+        esc(map.title) +
+        '">' +
+        '<div class="mm-fullscreen-bar">' +
+        '<div>' +
+        '<strong style="font-size:15px">' +
+        esc(map.title) +
+        '</strong>' +
+        '<span class="muted" style="font-size:11.5px;margin-right:8px">' +
+        esc(map.subtitle) +
+        '</span></div>' +
+        '<div class="row-wrap">' +
+        '<button type="button" class="btn btn-sm btn-primary" data-action="mm-quiz">اختبرني فيها</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" data-action="mm-fullscreen">✕ إغلاق</button>' +
+        '</div></div>' +
+        buildMindMapViewportHtml(allExpanded, true) +
         '</div>';
+    } else {
+      setModalOpen(false);
+      modalRootEl.innerHTML = '';
+
+      mainEl.innerHTML =
+        '<section class="stack-md">' +
+        '<div class="mm-selector-strip">' +
+        selectorHtml +
+        '</div>' +
+        '<div class="mm-card">' +
+        '<div class="mm-header">' +
+        '<div>' +
+        '<h2 class="mm-title">' +
+        esc(map.title) +
+        '</h2>' +
+        '<p class="mm-sub">' +
+        esc(map.subtitle) +
+        '</p>' +
+        '</div>' +
+        '<button type="button" class="btn btn-sm btn-primary" data-action="mm-quiz">اختبرني في هذه الخريطة</button>' +
+        '</div>' +
+        buildMindMapViewportHtml(allExpanded, false) +
+        '</div></section>';
     }
 
-    mainEl.innerHTML =
-      '<section class="stack-md">' +
-      '<div class="row-wrap">' +
-      selectorHtml +
-      '</div>' +
-      '<div class="mm-card">' +
-      '<div class="mm-header">' +
-      '<div>' +
-      '<h2 class="mm-title">' +
-      esc(map.title) +
-      '</h2>' +
-      '<p class="mm-sub">' +
-      esc(map.subtitle) +
-      ' • اضغط على أي فرع لتوسيعه</p>' +
-      '</div>' +
-      '<div class="row-wrap">' +
-      '<button type="button" class="btn btn-sm" data-action="mm-toggle-all">' +
-      (allExpanded ? 'طي الكل' : 'توسيع الكل') +
-      '</button>' +
-      '<button type="button" class="btn btn-sm btn-primary" data-action="mm-quiz">اختبرني في هذه الخريطة</button>' +
-      '</div></div>' +
-      '<div class="mm-canvas" id="mm-canvas">' +
-      '<svg aria-hidden="true" class="mm-svg" id="mm-svg"></svg>' +
-      '<div class="mm-tree">' +
-      '<button type="button" class="mm-root-btn" data-node-id="' +
-      map.root.nodeId +
-      '" data-toggle-node="' +
-      map.root.nodeId +
-      '">' +
-      '<span>' +
-      esc(map.root.title) +
-      '</span>' +
-      (map.root.tag
-        ? '<span class="mm-root-tag">' + esc(map.root.tag) + '</span>'
-        : '') +
-      '</button>' +
-      branchesHtml +
-      '</div></div></div></section>';
-
     requestAnimationFrame(function () {
-      drawMindMapConnectors();
-      const canvas = document.getElementById('mm-canvas');
-      if (canvas && typeof ResizeObserver !== 'undefined') {
-        state.mmResizeObserver = new ResizeObserver(function () {
-          drawMindMapConnectors();
-        });
-        state.mmResizeObserver.observe(canvas);
-      }
+      mountMindMapCanvas(shouldFit !== false);
     });
   }
 
@@ -1011,7 +967,6 @@
   }
 
   function renderMistakesView() {
-    // ACTIVE DRILL MODE
     if (state.mistakeDrillQueue && state.mistakeDrillQueue.length > 0) {
       const q = state.mistakeDrillQueue[state.mistakeDrillIdx];
       if (!q) {
@@ -1072,7 +1027,6 @@
       return;
     }
 
-    // OVERVIEW MODE
     const items = getActiveMistakeItems();
     const unitCounts = {};
     let topUnit = null;
@@ -1114,7 +1068,7 @@
       items.length === 0
         ? '<div class="empty-box">' +
           '<div style="font-size:16px;font-weight:700">لا توجد أخطاء نشطة حاليًا</div>' +
-          '<p class="muted" style="font-size:12px;margin:6px 0 0">أي سؤال تخطئ فيه في التدريب الذكي أو الامتحان المتوقع يُحفظ هنا تلقائيًا حتى تتقنه مرتين متتاليتين.</p>' +
+          '<p class="muted" style="font-size:13px;margin:6px 0 0">أي سؤال تخطئ فيه في التدريب الذكي أو الامتحان المتوقع يُحفظ هنا تلقائيًا حتى تتقنه مرتين متتاليتين.</p>' +
           '</div>'
         : '<div class="stack-sm">' +
           items
@@ -1135,7 +1089,7 @@
                     '</span>'
                   : '') +
                 '</div>' +
-                '<div style="font-size:14px;font-weight:500;line-height:1.7">' +
+                '<div style="font-size:14.5px;font-weight:500;line-height:1.75">' +
                 esc(it.question.stem) +
                 '</div></div>' +
                 '<button type="button" class="btn btn-sm muted" style="flex-shrink:0" data-dismiss-mistake="' +
@@ -1154,7 +1108,7 @@
       '<div class="row-wrap" style="gap:20px">' +
       '<div>' +
       '<div class="muted" style="font-size:12px">الأخطاء النشطة</div>' +
-      '<div class="tabular" style="font-size:24px;font-weight:700">' +
+      '<div class="tabular" style="font-size:26px;font-weight:700;color:var(--accent)">' +
       items.length +
       '</div></div>' +
       mostMissedHtml +
@@ -1213,44 +1167,34 @@
   // =========================================================
   function render() {
     if (state.activeTab !== 'mindmaps') {
-      disconnectMindMapObserver();
+      destroyMindMapController();
+      if (state.mmFullscreen) {
+        state.mmFullscreen = false;
+        setModalOpen(false);
+        modalRootEl.innerHTML = '';
+      }
     }
     renderTopBar();
     if (state.activeTab === 'practice') renderPracticeView();
     else if (state.activeTab === 'exam') renderExamView();
-    else if (state.activeTab === 'mindmaps') renderMindMapsView();
+    else if (state.activeTab === 'mindmaps') renderMindMapsView(true);
     else if (state.activeTab === 'mistakes') renderMistakesView();
   }
 
   // =========================================================
-  // DELEGATED CLICK & CHANGE HANDLERS
+  // SHARED ACTION DISPATCHER (WORKS IN MAIN & FULLSCREEN MODAL)
   // =========================================================
-  navEl.addEventListener('click', function (e) {
-    const btn = e.target.closest('[data-tab]');
-    if (!btn) return;
-    state.activeTab = btn.getAttribute('data-tab');
-    state.confirmClearMistakes = false;
-    render();
-  });
-
-  themeBtnEl.addEventListener('click', function () {
-    STORE.toggleTheme();
-    renderTopBar();
-  });
-
-  mainEl.addEventListener('change', function (e) {
-    if (e.target && e.target.id === 'practice-unit-select') {
-      state.practiceUnit = e.target.value;
-      state.practiceIdx = 0;
-      renderPracticeView();
+  function handleUiClick(e) {
+    // Backdrop click closes mobile exam drawer
+    if (e.target && e.target.getAttribute('data-action') === 'exam-close-nav') {
+      state.examNavOpen = false;
+      renderExamView();
+      return;
     }
-  });
 
-  mainEl.addEventListener('click', function (e) {
     const target = e.target.closest('button');
     if (!target) return;
 
-    // Option selection
     if (target.hasAttribute('data-option-idx')) {
       const idx = Number(target.getAttribute('data-option-idx'));
       if (state.activeTab === 'practice') handlePracticeSelect(idx);
@@ -1261,7 +1205,6 @@
       return;
     }
 
-    // Practice filters
     if (target.hasAttribute('data-practice-filter')) {
       state.practiceFilter = target.getAttribute('data-practice-filter');
       state.practiceIdx = 0;
@@ -1269,7 +1212,6 @@
       return;
     }
 
-    // Exam setup controls
     if (target.hasAttribute('data-exam-len')) {
       state.examLength = Number(target.getAttribute('data-exam-len'));
       renderExamView();
@@ -1287,22 +1229,14 @@
       return;
     }
 
-    // Mind map selector & node toggles
     if (target.hasAttribute('data-map-id')) {
       state.activeMapId = target.getAttribute('data-map-id');
       const map = getActiveMap();
       state.expandedNodes = { [map.root.nodeId]: true };
-      renderMindMapsView();
-      return;
-    }
-    if (target.hasAttribute('data-toggle-node')) {
-      const nodeId = target.getAttribute('data-toggle-node');
-      state.expandedNodes[nodeId] = !state.expandedNodes[nodeId];
-      renderMindMapsView();
+      renderMindMapsView(true);
       return;
     }
 
-    // Mistake item dismiss
     if (target.hasAttribute('data-dismiss-mistake')) {
       STORE.dismissMistake(target.getAttribute('data-dismiss-mistake'));
       renderTopBar();
@@ -1310,7 +1244,6 @@
       return;
     }
 
-    // Named actions
     const action = target.getAttribute('data-action');
     if (!action) return;
 
@@ -1344,6 +1277,10 @@
         state.examNavOpen = !state.examNavOpen;
         renderExamView();
         break;
+      case 'exam-close-nav':
+        state.examNavOpen = false;
+        renderExamView();
+        break;
       case 'exam-finish':
         finishExam();
         break;
@@ -1361,6 +1298,15 @@
         }
         break;
       }
+      case 'mm-zoom-in':
+        if (state.mmController) state.mmController.zoomIn();
+        break;
+      case 'mm-zoom-out':
+        if (state.mmController) state.mmController.zoomOut();
+        break;
+      case 'mm-fit':
+        if (state.mmController) state.mmController.fitToView();
+        break;
       case 'mm-toggle-all': {
         const map = getActiveMap();
         const ids = collectExpandableIds(map.root);
@@ -1374,13 +1320,30 @@
           for (let i = 0; i < ids.length; i++) next[ids[i]] = true;
           state.expandedNodes = next;
         }
-        renderMindMapsView();
+        renderMindMapsView(true);
+        break;
+      }
+      case 'mm-fullscreen':
+        state.mmFullscreen = !state.mmFullscreen;
+        renderMindMapsView(true);
+        break;
+      case 'mm-save-png': {
+        const map = getActiveMap();
+        const isDark = STORE.getTheme() === 'dark';
+        MINDMAP.exportMindMapToPng(map, state.expandedNodes, isDark, function (ok) {
+          showMindMapToast(
+            ok ? '✓ تم حفظ الخريطة كصورة PNG' : 'تعذر تصدير الصورة'
+          );
+        });
         break;
       }
       case 'mm-quiz': {
         const map = getActiveMap();
         const unitIds = [map.linkedUnitId].concat(map.secondaryUnitIds || []);
         const quizQs = EXAM.generateMindMapQuiz(unitIds, 15);
+        state.mmFullscreen = false;
+        setModalOpen(false);
+        modalRootEl.innerHTML = '';
         state.customQuiz = { title: map.title, questions: quizQs };
         state.practiceIdx = 0;
         state.activeTab = 'practice';
@@ -1437,7 +1400,31 @@
         renderMistakesView();
         break;
     }
+  }
+
+  navEl.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-tab]');
+    if (!btn) return;
+    state.activeTab = btn.getAttribute('data-tab');
+    state.confirmClearMistakes = false;
+    render();
   });
+
+  themeBtnEl.addEventListener('click', function () {
+    STORE.toggleTheme();
+    renderTopBar();
+  });
+
+  mainEl.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'practice-unit-select') {
+      state.practiceUnit = e.target.value;
+      state.practiceIdx = 0;
+      renderPracticeView();
+    }
+  });
+
+  mainEl.addEventListener('click', handleUiClick);
+  modalRootEl.addEventListener('click', handleUiClick);
 
   // =========================================================
   // GLOBAL LAPTOP KEYBOARD-FIRST ENGINE
@@ -1506,6 +1493,22 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (isEditableTarget(e.target)) return;
 
+    // Escape closes Mind-Map Fullscreen or Exam Nav Drawer
+    if (e.key === 'Escape') {
+      if (state.mmFullscreen) {
+        e.preventDefault();
+        state.mmFullscreen = false;
+        renderMindMapsView(true);
+        return;
+      }
+      if (state.examNavOpen) {
+        e.preventDefault();
+        state.examNavOpen = false;
+        renderExamView();
+        return;
+      }
+    }
+
     // Global Light/Dark toggle via T (works on EN & AR keyboard layouts)
     if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') {
       e.preventDefault();
@@ -1517,7 +1520,6 @@
     const ctx = getActiveQuestionContext();
     if (!ctx) return;
 
-    // 1–4 numeric keys
     let optIdx = null;
     if (e.code === 'Digit1' || e.code === 'Numpad1' || e.key === '1' || e.key === '١') {
       optIdx = 0;
@@ -1537,30 +1539,21 @@
       return;
     }
 
-    // Space: skip / advance immediately without scrolling
     if (e.code === 'Space' || e.key === ' ') {
       e.preventDefault();
       ctx.onNext();
       return;
     }
 
-    // Enter: confirm / next
     if (e.key === 'Enter') {
       e.preventDefault();
       ctx.onNext();
       return;
     }
 
-    // ArrowRight or Backspace: previous (RTL-natural)
     if (e.key === 'ArrowRight' || e.key === 'Backspace') {
       e.preventDefault();
       ctx.onPrev();
-    }
-  });
-
-  window.addEventListener('resize', function () {
-    if (state.activeTab === 'mindmaps') {
-      drawMindMapConnectors();
     }
   });
 
