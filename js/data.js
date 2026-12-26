@@ -1,4 +1,4 @@
-// Auto-exported static data for اللغة العربية ومهاراتها (360 questions + 8 mind maps)
+// Auto-exported static data for اللغة العربية ومهاراتها (368 questions, 94 isThisYear, 8 mind maps)
 (function (global) {
   const UNITS = [
   {
@@ -2001,7 +2001,8 @@
       "اللغة"
     ],
     "correctIndex": 3,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m3",
@@ -2015,7 +2016,8 @@
       "اللغة"
     ],
     "correctIndex": 3,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m4",
@@ -2029,7 +2031,8 @@
       "كل ما سبق"
     ],
     "correctIndex": 3,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m5",
@@ -2058,7 +2061,8 @@
       "القلب واللسان"
     ],
     "correctIndex": 1,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m7",
@@ -2100,7 +2104,8 @@
       "قلة استعماله بين البشر"
     ],
     "correctIndex": 1,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m10",
@@ -2115,7 +2120,8 @@
     ],
     "correctIndex": 1,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m11",
@@ -2130,7 +2136,8 @@
     ],
     "correctIndex": 1,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m12",
@@ -2145,7 +2152,8 @@
     ],
     "correctIndex": 0,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m13",
@@ -2160,7 +2168,8 @@
     ],
     "correctIndex": 2,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m14",
@@ -2175,7 +2184,8 @@
     ],
     "correctIndex": 2,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m15",
@@ -2190,7 +2200,8 @@
     ],
     "correctIndex": 2,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m16",
@@ -2205,7 +2216,8 @@
     ],
     "correctIndex": 2,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m17",
@@ -2235,7 +2247,8 @@
     ],
     "correctIndex": 0,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m19",
@@ -2250,7 +2263,8 @@
     ],
     "correctIndex": 1,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m20",
@@ -2265,7 +2279,8 @@
     ],
     "correctIndex": 2,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m21",
@@ -2280,7 +2295,8 @@
     ],
     "correctIndex": 2,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m22",
@@ -2295,7 +2311,8 @@
     ],
     "correctIndex": 0,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-m23",
@@ -2336,7 +2353,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-t2",
@@ -2348,7 +2366,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-t3",
@@ -2360,7 +2379,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-t4",
@@ -2372,7 +2392,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-t5",
@@ -2386,7 +2407,8 @@
     "correctIndex": 1,
     "correction": "هو نشاط خارجي وفكري معًا.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b2-tw-t6",
@@ -2442,7 +2464,8 @@
       "اكتساب المعارف"
     ],
     "correctIndex": 1,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-is-m3",
@@ -2457,7 +2480,8 @@
     ],
     "correctIndex": 3,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-is-m4",
@@ -2485,7 +2509,9 @@
       "الكتابة"
     ],
     "correctIndex": 0,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true,
+    "trapType": "definition"
   },
   {
     "id": "b2-is-m6",
@@ -2514,7 +2540,8 @@
     ],
     "correctIndex": 2,
     "source": "frequent",
-    "trapType": "numbers"
+    "trapType": "numbers",
+    "isThisYear": true
   },
   {
     "id": "b2-is-m8",
@@ -2543,7 +2570,8 @@
     ],
     "correctIndex": 1,
     "source": "frequent",
-    "trapType": "numbers"
+    "trapType": "numbers",
+    "isThisYear": true
   },
   {
     "id": "b2-is-t1",
@@ -2661,7 +2689,8 @@
     ],
     "correctIndex": 3,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-kt-m2",
@@ -2720,7 +2749,8 @@
       "الأبجدية"
     ],
     "correctIndex": 2,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-kt-m6",
@@ -2735,7 +2765,8 @@
     ],
     "correctIndex": 1,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-kt-m7",
@@ -2750,7 +2781,8 @@
     ],
     "correctIndex": 0,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-kt-m8",
@@ -2764,7 +2796,8 @@
       "الكنعانيون"
     ],
     "correctIndex": 3,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-kt-m9",
@@ -2778,7 +2811,8 @@
       "أهل اليمن"
     ],
     "correctIndex": 1,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-kt-m10",
@@ -2793,7 +2827,8 @@
     ],
     "correctIndex": 1,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b2-kt-m11",
@@ -2837,7 +2872,8 @@
       "أخبار الملوك"
     ],
     "correctIndex": 0,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-kt-m14",
@@ -2881,7 +2917,8 @@
     ],
     "correctIndex": 2,
     "source": "frequent",
-    "trapType": "numbers"
+    "trapType": "numbers",
+    "isThisYear": true
   },
   {
     "id": "b2-kt-m17",
@@ -2896,7 +2933,8 @@
     ],
     "correctIndex": 0,
     "source": "frequent",
-    "trapType": "numbers"
+    "trapType": "numbers",
+    "isThisYear": true
   },
   {
     "id": "b2-ms-m18",
@@ -2910,7 +2948,8 @@
       "الدائرة التي يوضع فيها رقم الآية"
     ],
     "correctIndex": 3,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b2-ms-t1",
@@ -3611,7 +3650,8 @@
     ],
     "correctIndex": 1,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q5",
@@ -3625,7 +3665,8 @@
       "التواصل الشفوي"
     ],
     "correctIndex": 3,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q8",
@@ -3639,7 +3680,8 @@
       "كل ما سبق صحيح"
     ],
     "correctIndex": 3,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q11",
@@ -3651,7 +3693,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q13",
@@ -3663,7 +3706,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q21",
@@ -3678,7 +3722,8 @@
     ],
     "correctIndex": 3,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q25",
@@ -3693,7 +3738,8 @@
     ],
     "correctIndex": 2,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q26",
@@ -3708,7 +3754,8 @@
     ],
     "correctIndex": 1,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q29",
@@ -3723,7 +3770,8 @@
     ],
     "correctIndex": 2,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q33",
@@ -3737,7 +3785,8 @@
     "correctIndex": 1,
     "correction": "تشير التغذية الراجعة إلى رد فعل المستقبل لا المرسل.",
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q39",
@@ -3749,7 +3798,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q40",
@@ -3763,7 +3813,8 @@
     "correctIndex": 1,
     "correction": "تُعلَّم مهارات اللغة بصورة متكاملة ومترابطة.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q41",
@@ -3775,7 +3826,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q42",
@@ -3789,7 +3841,8 @@
     "correctIndex": 1,
     "correction": "الاستماع عملية إنسانية واعية مدبّرة ومقصودة.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q43",
@@ -3803,7 +3856,8 @@
     "correctIndex": 1,
     "correction": "الاستماع عملية معقدة ومركبة في طبيعتها.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q44",
@@ -3815,8 +3869,9 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past",
-    "trapType": "definition"
+    "source": "frequent",
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q45",
@@ -3828,7 +3883,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q46",
@@ -3840,7 +3896,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q47",
@@ -3852,7 +3909,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q48",
@@ -3866,7 +3924,8 @@
     "correctIndex": 1,
     "correction": "ساهمت الرواية الشفهية في حفظ كثير من تراث الأمم ونقله.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q49",
@@ -3880,7 +3939,8 @@
     "correctIndex": 1,
     "correction": "لمهارة الاستماع دور مهم في تعليم فاقدي البصر (لا فاقدي النطق).",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q50",
@@ -3892,7 +3952,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q51",
@@ -3906,7 +3967,8 @@
     "correctIndex": 1,
     "correction": "يُعتبر الاستماع ركنًا أساسيًا في عملية الاستيعاب والتحصيل.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q52",
@@ -3918,7 +3980,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q53",
@@ -3930,7 +3993,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q54",
@@ -3944,7 +4008,8 @@
     "correctIndex": 1,
     "correction": "يتمكن المستمع الجيد من تحليل الموضوعات وتقييمها معًا.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q55",
@@ -3958,7 +4023,8 @@
     "correctIndex": 1,
     "correction": "أسبق وسائل الاتصال عند الإنسان هي الأذن (الاستماع).",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q56",
@@ -3972,7 +4038,8 @@
     "correctIndex": 1,
     "correction": "يبدأ الإنسان مراحل تطوره اللغوي مستمعًا لا متحدثًا.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q57",
@@ -3984,7 +4051,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q58",
@@ -4052,7 +4120,8 @@
       "كل ما سبق صحيح"
     ],
     "correctIndex": 3,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q69",
@@ -4066,7 +4135,8 @@
       "كل ما سبق صحيح"
     ],
     "correctIndex": 3,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q70",
@@ -4080,7 +4150,8 @@
       "كل ما سبق صحيح"
     ],
     "correctIndex": 3,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q72",
@@ -4095,7 +4166,8 @@
     ],
     "correctIndex": 0,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q73",
@@ -4110,7 +4182,8 @@
     ],
     "correctIndex": 0,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q75",
@@ -4125,7 +4198,8 @@
     ],
     "correctIndex": 0,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q83",
@@ -4139,7 +4213,8 @@
     "correctIndex": 1,
     "correction": "كانت الكتابة العربية موجودة قبل الإسلام، بدليل ما ورد في أشعارهم.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q84",
@@ -4151,8 +4226,9 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past",
-    "trapType": "definition"
+    "source": "frequent",
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q85",
@@ -4164,8 +4240,9 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past",
-    "trapType": "definition"
+    "source": "frequent",
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q86",
@@ -4177,7 +4254,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q87",
@@ -4189,7 +4267,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q88",
@@ -4203,7 +4282,8 @@
     "correctIndex": 1,
     "correction": "الصورة المثالية هي وجود رمز كتابي واحد لكل صوت واحد.",
     "source": "frequent",
-    "trapType": "numbers"
+    "trapType": "numbers",
+    "isThisYear": true
   },
   {
     "id": "b111-q89",
@@ -4215,7 +4295,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q90",
@@ -4228,7 +4309,8 @@
     ],
     "correctIndex": 0,
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q91",
@@ -4240,7 +4322,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q92",
@@ -4252,9 +4335,10 @@
       "خطأ ✕"
     ],
     "correctIndex": 1,
-    "correction": "كتب قواعد الإملاء هي المصادر الأساسية، أما الثانوية فمثل النقوش وكتب رسم المصحف.",
+    "correction": "المصادر الثانوية تبحث موضوعات تتصل بتاريخ الكتابة العربية (ككتب رسم المصحف والنقوش)، أما قواعد الإملاء فهي المصادر الأساسية.",
     "source": "frequent",
-    "trapType": "definition"
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q93",
@@ -4266,8 +4350,9 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past",
-    "trapType": "definition"
+    "source": "frequent",
+    "trapType": "definition",
+    "isThisYear": true
   },
   {
     "id": "b111-q94",
@@ -4279,7 +4364,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q95",
@@ -4291,7 +4377,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q96",
@@ -4305,7 +4392,8 @@
     "correctIndex": 1,
     "correction": "كانت لهجة قريش أكثر اللهجات انتشارًا وفصاحة بين القبائل.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q98",
@@ -4360,7 +4448,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q104",
@@ -4372,7 +4461,9 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true,
+    "trapType": "negation"
   },
   {
     "id": "b111-q105",
@@ -4384,7 +4475,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "frequent"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q106",
@@ -4396,9 +4488,10 @@
       "خطأ ✕"
     ],
     "correctIndex": 1,
-    "correction": "كان جمع عثمان لتوحيد القراءة، أما جمع أبي بكر فكان بسبب موت كثير من الحفاظ.",
+    "correction": "كان جمع عثمان بسبب اختلاف القرّاء في البلاد التي فتحها المسلمون لتوحيد القراءة، أما جمع أبي بكر فبسبب موت كثير من الحفاظ.",
     "source": "frequent",
-    "trapType": "negation"
+    "trapType": "negation",
+    "isThisYear": true
   },
   {
     "id": "b111-q107",
@@ -4410,7 +4503,8 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true
   },
   {
     "id": "b111-q108",
@@ -4422,7 +4516,9 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true,
+    "trapType": "negation"
   },
   {
     "id": "b111-q110",
@@ -4434,7 +4530,9 @@
       "خطأ ✕"
     ],
     "correctIndex": 0,
-    "source": "past"
+    "source": "frequent",
+    "isThisYear": true,
+    "trapType": "negation"
   },
   {
     "id": "pred-01",
@@ -5156,6 +5254,121 @@
     "correctIndex": 1,
     "source": "predicted",
     "trapType": "definition"
+  },
+  {
+    "id": "pred-51",
+    "unitId": "tawasul",
+    "type": "tf",
+    "stem": "الوعي بالذات ليس له علاقة بعملية التواصل اللغوي مع الآخرين.",
+    "options": [
+      "صح ✓",
+      "خطأ ✕"
+    ],
+    "correctIndex": 1,
+    "correction": "الوعي بالذات هو قلب كل تواصل لغوي واكتشاف للعالم المحيط.",
+    "source": "predicted",
+    "trapType": "negation"
+  },
+  {
+    "id": "pred-52",
+    "unitId": "tawasul",
+    "type": "mcq",
+    "stem": "من المصطلحات التي تشترك مع مصطلح «التواصل» في الدلالة وتسبّب غموضه في المعجم:",
+    "options": [
+      "الإيصال والوصل والإبلاغ والإخبار",
+      "النحو والصرف والعروض",
+      "الإدغام والإمالة والإظهار",
+      "المقصور والمنقوص والممدود"
+    ],
+    "correctIndex": 0,
+    "source": "predicted",
+    "trapType": "definition"
+  },
+  {
+    "id": "pred-53",
+    "unitId": "tawasul",
+    "type": "tf",
+    "stem": "يقتصر الإقناع والاقتناع كهدف للتواصل اللغوي على مجالات التجارة والحقوق فقط.",
+    "options": [
+      "صح ✓",
+      "خطأ ✕"
+    ],
+    "correctIndex": 1,
+    "correction": "الإقناع مصاحب للسلوك الإنساني في كل تفاصيله ومجالات الأفكار والمعتقدات والسلوك.",
+    "source": "predicted",
+    "trapType": "negation"
+  },
+  {
+    "id": "pred-54",
+    "unitId": "istimaa",
+    "type": "tf",
+    "stem": "يتوقف التواصل مع الأصوات المسموعة حتى يتعلم الطفل الكلام بعد ولادته.",
+    "options": [
+      "صح ✓",
+      "خطأ ✕"
+    ],
+    "correctIndex": 1,
+    "correction": "يبدأ الإنسان التواصل مع الأصوات التي يسمعها منذ كان جنينًا.",
+    "source": "predicted",
+    "trapType": "negation"
+  },
+  {
+    "id": "pred-55",
+    "unitId": "kitaba",
+    "type": "mcq",
+    "stem": "ترجع نشأة الكتابة العربية إلى ما قبل الإسلام بنحو:",
+    "options": [
+      "قرنين أو ثلاثة قرون",
+      "عشرة قرون",
+      "نصف قرن فقط",
+      "القرن الثاني الهجري"
+    ],
+    "correctIndex": 0,
+    "source": "predicted",
+    "trapType": "numbers"
+  },
+  {
+    "id": "pred-56",
+    "unitId": "kitaba",
+    "type": "mcq",
+    "stem": "الكتابة التي عيبها كثرة الرموز (آلاف الرموز) ومن أمثلتها الحية الصينية هي الكتابة:",
+    "options": [
+      "التصويرية فقط",
+      "المقطعية",
+      "الأبجدية",
+      "العثمانية"
+    ],
+    "correctIndex": 1,
+    "source": "predicted",
+    "trapType": "definition"
+  },
+  {
+    "id": "pred-57",
+    "unitId": "kitaba",
+    "type": "tf",
+    "stem": "اكتفى أهل مكة عند نزول الوحي بكاتب واحد أو كاتبين فقط يعرفان الكتابة.",
+    "options": [
+      "صح ✓",
+      "خطأ ✕"
+    ],
+    "correctIndex": 1,
+    "correction": "كان بمكة عند نزول الوحي بضعة عشر كاتبًا، وبالمدينة مثلهم.",
+    "source": "predicted",
+    "trapType": "numbers"
+  },
+  {
+    "id": "pred-58",
+    "unitId": "mushaf",
+    "type": "tf",
+    "stem": "يُعدّ جمع أبي بكر الصديق رضي الله عنه للقرآن الكريم هو الذي جاء بسبب اختلاف القرّاء في الأمصار.",
+    "options": [
+      "صح ✓",
+      "خطأ ✕"
+    ],
+    "correctIndex": 1,
+    "correction": "جمع أبي بكر كان بسبب موت كثير من الحفاظ، أما جمع عثمان فبسبب اختلاف القرّاء.",
+    "source": "predicted",
+    "trapType": "definition"
   }
 ];
   const QUESTION_BY_ID = {};
@@ -5750,6 +5963,11 @@
               "nodeId": "tw-li-6",
               "title": "4. الإنصات والتدبر: الأعلى مع ترك الكلام",
               "tag": "فخ"
+            },
+            {
+              "nodeId": "tw-li-7",
+              "title": "عملية معقدة لا بسيطة • تحفظ التراث",
+              "tag": "فخ"
             }
           ]
         }
@@ -5817,6 +6035,11 @@
             {
               "nodeId": "kt-ar-5",
               "title": "«الكَمَلة»: العوم والرمي والكتابة"
+            },
+            {
+              "nodeId": "kt-ar-6",
+              "title": "لهجة قريش الأكثر انتشارًا لا الأقل",
+              "tag": "فخ"
             }
           ]
         },

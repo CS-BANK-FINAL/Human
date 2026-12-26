@@ -477,6 +477,13 @@ button:disabled {
   font-weight: 700;
 }
 
+.tag-this-year {
+  background-color: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .dot-sep {
   color: var(--muted);
 }
@@ -708,6 +715,12 @@ button:disabled {
   color: var(--accent-text);
   border-color: transparent;
   box-shadow: var(--accent-glow);
+}
+
+.choice-tile-full {
+  width: 100%;
+  margin-top: 10px;
+  border-color: var(--border-strong);
 }
 
 .exam-sticky-bar {

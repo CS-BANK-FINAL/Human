@@ -16,6 +16,7 @@
     { id: 'frequent', label: 'الأكثر تكراراً ★' },
     { id: 'traps', label: 'فخاخ الدكتور' },
     { id: 'predicted', label: 'متوقع جديد' },
+    { id: 'thisYear', label: 'أسئلة السنة دي' },
   ];
 
   const SUN_ICON =
@@ -35,7 +36,7 @@
 
     // Exam view
     examPhase: 'setup',
-    examLength: 50,
+    examMode: '50', // '50' | '60' | 'thisYear'
     examTimed: true,
     examQuestions: [],
     examIdx: 0,
@@ -178,6 +179,9 @@
         : null;
 
     const sourceClass = q.source === 'predicted' ? 'tag tag-solid' : 'tag';
+    const thisYearHtml = q.isThisYear
+      ? '<span class="tag tag-this-year">السنة دي</span>'
+      : '';
     const trapHtml = q.trapType
       ? '<span class="tag tag-muted">فخ: ' + esc(DATA.TRAP_LABELS[q.trapType]) + '</span>'
       : '';
@@ -259,6 +263,7 @@
       '">' +
       esc(DATA.SOURCE_LABELS[q.source]) +
       '</span>' +
+      thisYearHtml +
       trapHtml +
       extraMetaHtml +
       '</div>' +
@@ -301,6 +306,7 @@
       if (state.practiceFilter === 'frequent') return q.source === 'frequent';
       if (state.practiceFilter === 'traps') return Boolean(q.trapType);
       if (state.practiceFilter === 'predicted') return q.source === 'predicted';
+      if (state.practiceFilter === 'thisYear') return Boolean(q.isThisYear);
       return true;
     });
   }
@@ -455,11 +461,16 @@
   // VIEW 2: 5-YEAR EXAM SIMULATOR (الامتحان المتوقع)
   // =========================================================
   function startExam() {
-    state.examQuestions = EXAM.generatePredictedExam(state.examLength);
+    if (state.examMode === 'thisYear') {
+      state.examQuestions = EXAM.generateThisYearExam();
+      state.examSecondsLeft = 60 * 60;
+    } else {
+      state.examQuestions = EXAM.generatePredictedExam(Number(state.examMode));
+      state.examSecondsLeft = 45 * 60;
+    }
     state.examAnswers = {};
     state.examSkipped = {};
     state.examIdx = 0;
-    state.examSecondsLeft = 45 * 60;
     state.examNavOpen = false;
     state.examPhase = 'running';
     startExamTimer();
@@ -495,6 +506,15 @@
   function renderExamView() {
     // PHASE 1: SETUP
     if (state.examPhase === 'setup') {
+      const thisYearCount = DATA.ALL_QUESTIONS.filter(function (q) {
+        return Boolean(q.isThisYear);
+      }).length;
+      const isThisYearMode = state.examMode === 'thisYear';
+      const timerLabel = isThisYearMode ? 'بمؤقت (60 دقيقة)' : 'بمؤقت (45 دقيقة)';
+      const startBtnLabel = isThisYearMode
+        ? 'ابدأ امتحان أسئلة السنة دي (' + thisYearCount + ' سؤال)'
+        : 'ابدأ الامتحان المتوقع';
+
       const history = STORE.getExamHistory();
       const lastAttemptHtml =
         history.length > 0
@@ -517,26 +537,36 @@
         '<span class="tag">نمط 5 سنوات • 10 وحدات</span>' +
         '</div>' +
         '<div style="margin-bottom:18px">' +
-        '<div class="field-label">عدد الأسئلة</div>' +
+        '<div class="field-label">نموذج الامتحان</div>' +
         '<div class="two-col">' +
         '<button type="button" class="choice-tile' +
-        (state.examLength === 50 ? ' is-active' : '') +
-        '" data-exam-len="50">50 سؤال (نموذج قياسي)</button>' +
+        (state.examMode === '50' ? ' is-active' : '') +
+        '" data-exam-mode="50">50 سؤال (نموذج قياسي)</button>' +
         '<button type="button" class="choice-tile' +
-        (state.examLength === 60 ? ' is-active' : '') +
-        '" data-exam-len="60">60 سؤال (نموذج شامل)</button>' +
-        '</div></div>' +
+        (state.examMode === '60' ? ' is-active' : '') +
+        '" data-exam-mode="60">60 سؤال (نموذج شامل)</button>' +
+        '</div>' +
+        '<button type="button" class="choice-tile choice-tile-full' +
+        (isThisYearMode ? ' is-active' : '') +
+        '" data-exam-mode="thisYear">امتحان أسئلة السنة دي (' +
+        thisYearCount +
+        ' سؤال)</button>' +
+        '</div>' +
         '<div style="margin-bottom:22px">' +
         '<div class="field-label">نظام الوقت</div>' +
         '<div class="two-col">' +
         '<button type="button" class="choice-tile' +
         (state.examTimed ? ' is-active' : '') +
-        '" data-exam-timed="true">بمؤقت (45 دقيقة)</button>' +
+        '" data-exam-timed="true">' +
+        timerLabel +
+        '</button>' +
         '<button type="button" class="choice-tile' +
         (!state.examTimed ? ' is-active' : '') +
         '" data-exam-timed="false">بدون مؤقت</button>' +
         '</div></div>' +
-        '<button type="button" class="btn btn-primary" style="width:100%;min-height:50px;font-size:16px" data-action="exam-start">ابدأ الامتحان المتوقع</button>' +
+        '<button type="button" class="btn btn-primary" style="width:100%;min-height:50px;font-size:16px" data-action="exam-start">' +
+        startBtnLabel +
+        '</button>' +
         lastAttemptHtml +
         '</div></section>';
       return;
@@ -737,7 +767,11 @@
         '<div class="card">' +
         '<div class="row-between" style="padding-bottom:20px;border-bottom:1px solid var(--border)">' +
         '<div>' +
-        '<div class="muted" style="font-size:12.5px">نتيجة الامتحان المتوقع</div>' +
+        '<div class="muted" style="font-size:12.5px">' +
+        (state.examMode === 'thisYear'
+          ? 'نتيجة امتحان أسئلة السنة دي'
+          : 'نتيجة الامتحان المتوقع') +
+        '</div>' +
         '<div class="score-big tabular">' +
         correct +
         ' / ' +
@@ -1212,8 +1246,8 @@
       return;
     }
 
-    if (target.hasAttribute('data-exam-len')) {
-      state.examLength = Number(target.getAttribute('data-exam-len'));
+    if (target.hasAttribute('data-exam-mode')) {
+      state.examMode = target.getAttribute('data-exam-mode');
       renderExamView();
       return;
     }

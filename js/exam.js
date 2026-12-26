@@ -198,8 +198,17 @@
     return shuffle(unique);
   }
 
+  function generateThisYearExam() {
+    const ALL_QUESTIONS = global.APP_DATA.ALL_QUESTIONS;
+    const thisYear = ALL_QUESTIONS.filter(function (q) {
+      return Boolean(q.isThisYear);
+    });
+    return shuffle(thisYear);
+  }
+
   global.APP_EXAM = {
     generatePredictedExam,
     generateMindMapQuiz,
+    generateThisYearExam,
   };
 })(window);
