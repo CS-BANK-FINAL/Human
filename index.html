@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="بنك أسئلة مادة Introduction to Law and Human Rights — جامعة المنصورة الجديدة (د. محمد عبداللطيف) مع نظام ذكي لإتقان الأخطاء وترجمة فورية لمدة 10 ثوانٍ.">
+  <meta name="description" content="بنك أسئلة Introduction to Law &amp; Human Rights — بصمجة التيست.">
   <meta name="theme-color" content="#DC2626">
-  <title>Law &amp; Human Rights — بنك الأسئلة الملكي</title>
+  <title>Introduction to Law &amp; Human Rights — بصمجة التيست</title>
 
   <script>
     (function () {
       try {
-        var raw = localStorage.getItem('hr_bank_nmu_v1');
+        var raw = localStorage.getItem('hr_bank_v1');
         if (raw) {
           var parsed = JSON.parse(raw);
           if (parsed && (parsed.theme === 'dark' || parsed.theme === 'light')) {
@@ -30,11 +30,8 @@
   <header class="site-header">
     <div class="header-inner">
       <div class="brand" aria-label="Introduction to Law and Human Rights">
-        <div class="brand-crest" aria-hidden="true">NMU</div>
-        <div class="brand-meta">
-          <div class="brand-title" dir="ltr">Introduction to Law &amp; Human Rights</div>
-          <div class="brand-subtitle">جامعة المنصورة الجديدة <span class="dot">•</span> د. محمد عبداللطيف</div>
-        </div>
+        <div class="brand-title" dir="ltr">Introduction to Law &amp; Human Rights</div>
+        <div class="brand-subtitle">بصمجة التيست</div>
       </div>
 
       <nav class="main-tabs" role="tablist" aria-label="الأقسام الرئيسية">
@@ -91,7 +88,7 @@
               <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
             </svg>
           </span>
-          <span id="theme-label" class="theme-label">أبيض / أسود</span>
+          <span id="theme-label" class="theme-label">داكن</span>
           <kbd class="keycap">T</kbd>
         </button>
       </div>
@@ -112,8 +109,8 @@
                 <line x1="6" y1="20" x2="6" y2="14"></line>
               </svg>
             </span>
-            <span class="algo-title">خوارزمية الإجابات — C ولا B؟</span>
-            <span id="algo-summary-pill" class="algo-pill">96.7% من الاختياري C أو B</span>
+            <span class="algo-title">خوارزمية الإجابات</span>
+            <span id="algo-summary-pill" class="algo-pill">96.7% C أو B</span>
           </div>
           <svg class="algo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 9 12 15 18 9"></polyline>
@@ -127,7 +124,7 @@
       <div class="controls-bar">
         <div class="filter-pills" role="group" aria-label="تصفية الأسئلة">
           <button type="button" class="filter-pill is-active" data-filter="all">الكل <span class="pill-count">(120)</span></button>
-          <button type="button" class="filter-pill" data-filter="mcq">اختيار من متعدد <span class="pill-count">(60)</span></button>
+          <button type="button" class="filter-pill" data-filter="mcq">اختياري <span class="pill-count">(60)</span></button>
           <button type="button" class="filter-pill" data-filter="tf">صح وخطأ <span class="pill-count">(60)</span></button>
         </div>
 
@@ -149,12 +146,12 @@
             <span class="score-bad">خطأ 0</span>
           </div>
 
-          <button id="reset-bank-btn" type="button" class="ctrl-btn ctrl-btn-ghost" title="إعادة الجلسة الحالية">
+          <button id="reset-bank-btn" type="button" class="ctrl-btn ctrl-btn-ghost" title="إعادة">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
               <path d="M3 3v5h5"></path>
             </svg>
-            <span>إعادة الجلسة</span>
+            <span>إعادة</span>
           </button>
         </div>
       </div>
@@ -175,7 +172,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
             </svg>
-            <span>تدريب ذكي على الأخطاء</span>
+            <span>تدريب</span>
           </button>
           <button id="mode-list-btn" type="button" class="mode-btn" data-mode="list">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -186,7 +183,7 @@
               <line x1="3" y1="12" x2="3.01" y2="12"></line>
               <line x1="3" y1="18" x2="3.01" y2="18"></line>
             </svg>
-            <span>استعراض قائمة أخطائي</span>
+            <span>القائمة</span>
           </button>
         </div>
 
@@ -197,7 +194,7 @@
             <path d="M10 11v6"></path>
             <path d="M14 11v6"></path>
           </svg>
-          <span>مسح كل السجل</span>
+          <span>مسح السجل</span>
         </button>
       </div>
 
@@ -215,7 +212,7 @@
       <span class="kbd-sep">•</span>
       <span class="kbd-item"><kbd>←</kbd> / <kbd>Backspace</kbd> السابق</span>
       <span class="kbd-sep">•</span>
-      <span class="kbd-item"><kbd>R</kbd> ترجمة 10 ثوانٍ</span>
+      <span class="kbd-item"><kbd>R</kbd> ترجمة</span>
       <span class="kbd-sep">•</span>
       <span class="kbd-item"><kbd>T</kbd> تبديل المظهر</span>
     </div>

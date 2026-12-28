@@ -1,6 +1,5 @@
 /* ==========================================================================
-   Complete Verified Test Bank — Introduction to Law and Human Rights
-   New Mansoura University • Dr. Mohamed Abdellatif (Fall 2026-2027)
+   Test Bank — Introduction to Law and Human Rights
    120 Objective Questions: 60 MCQ + 60 True/False + Offline Arabic Translations
    ========================================================================== */
 

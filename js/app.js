@@ -1,9 +1,9 @@
 /* ==========================================================================
-   Application Engine — Introduction to Law & Human Rights (NMU)
-   - Dynamic Answer Pattern Algorithm Bar («خوارزمية الإجابات»)
+   Application Engine — Introduction to Law & Human Rights
+   - Dynamic Answer Pattern Algorithm Bar
    - Fast Memorization Test Bank (120 Qs, Filter, Shuffle, Score)
-   - 10-Second Auto-Vanishing Arabic Translation Engine
-   - Ultra-Smart Adaptive Mistake Mastery System (Worst-First + Re-Queue + 2x Rule)
+   - 15-Second Silent Auto-Vanishing Arabic Translation Bar
+   - Adaptive Mistake Mastery System (Worst-First + Re-Queue + 2x Rule)
    - Laptop Keyboard-First Controller
    ========================================================================== */
 
@@ -38,14 +38,12 @@
     drillHistory: []             // Array of { index, qid, result } for Backspace/ArrowLeft
   };
 
-  // Single active 10-second translation timer
+  // Single active 15-second silent translation timer
   var translationTimer = {
     timeoutId: null,
     fadeTimeoutId: null,
-    intervalId: null,
     activeQuestionId: null,
-    context: null,
-    expiresAt: 0
+    context: null
   };
 
   /* ---------------------------- DOM Refs ---------------------------- */
@@ -127,16 +125,12 @@
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></svg>';
   }
 
-  function svgClock() {
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>';
-  }
-
   /* ---------------------------- Theme & Badges ---------------------------- */
   function updateThemeUI() {
     var theme = Store.getTheme();
     document.documentElement.setAttribute('data-theme', theme);
     if (dom.themeLabel) {
-      dom.themeLabel.textContent = theme === 'dark' ? 'وضع أبيض' : 'وضع أسود';
+      dom.themeLabel.textContent = theme === 'dark' ? 'فاتح' : 'داكن';
     }
   }
 
@@ -195,13 +189,13 @@
 
   function renderAlgorithmStats() {
     var stats = computeAlgorithmStats();
-    dom.algoSummaryPill.textContent = stats.cbPct + '% من الاختياري C أو B';
+    dom.algoSummaryPill.textContent = stats.cbPct + '% C أو B';
 
     var mcqRows = [
-      { key: 'c', label: 'C', tag: 'الأغلب!', cls: 'is-top', fillCls: '', count: stats.mcqCounts.c, note: '' },
-      { key: 'b', label: 'B', tag: 'الثاني مباشرة!', cls: 'is-top', fillCls: 'is-secondary', count: stats.mcqCounts.b, note: '' },
-      { key: 'a', label: 'A', tag: '', cls: '', fillCls: 'is-minor', count: stats.mcqCounts.a, note: stats.mcqExamples.a.join('، ') },
-      { key: 'd', label: 'D', tag: '', cls: '', fillCls: 'is-minor', count: stats.mcqCounts.d, note: stats.mcqExamples.d.join('، ') }
+      { key: 'c', label: 'C', cls: 'is-top', fillCls: '', count: stats.mcqCounts.c, note: '' },
+      { key: 'b', label: 'B', cls: 'is-top', fillCls: 'is-secondary', count: stats.mcqCounts.b, note: '' },
+      { key: 'a', label: 'A', cls: '', fillCls: 'is-minor', count: stats.mcqCounts.a, note: stats.mcqExamples.a.join('، ') },
+      { key: 'd', label: 'D', cls: '', fillCls: 'is-minor', count: stats.mcqCounts.d, note: stats.mcqExamples.d.join('، ') }
     ];
 
     var mcqHtml = mcqRows.map(function (row) {
@@ -211,10 +205,9 @@
           '<div class="algo-row-top">' +
             '<span class="algo-key-group">' +
               '<span class="algo-letter ' + row.cls + '">' + row.label + '</span>' +
-              (row.tag ? '<span class="algo-tag">' + escapeHtml(row.tag) + '</span>' : '') +
               (row.note ? '<span class="algo-note" dir="ltr">' + escapeHtml(row.note) + '</span>' : '') +
             '</span>' +
-            '<span class="algo-stat">' + p + '% <span>(' + row.count + ' سؤال)</span></span>' +
+            '<span class="algo-stat" dir="ltr">' + p + '% • ' + row.count + '</span>' +
           '</div>' +
           '<div class="algo-track">' +
             '<div class="algo-fill ' + row.fillCls + '" style="width:' + p + '%"></div>' +
@@ -228,24 +221,22 @@
 
     dom.algoDrawer.innerHTML =
       '<div class="algo-callout">' +
-        '<span>قاعدة الحسم السريع: <strong>' + stats.cbPct + '% من أسئلة الاختيار إجابتها C أو B</strong></span>' +
-        '<span class="algo-note">محسوبة لحظياً من ' + ALL_QUESTIONS.length + ' سؤال</span>' +
+        '<strong>' + stats.cbPct + '% من الاختياري C أو B</strong>' +
       '</div>' +
       '<div class="algo-grid">' +
         '<div class="algo-panel">' +
-          '<h3 class="algo-panel-title"><span>توزيع الاختيار من متعدد</span><span>' + stats.mcqTotal + ' سؤال</span></h3>' +
+          '<h3 class="algo-panel-title"><span>اختيار من متعدد</span><span>' + stats.mcqTotal + '</span></h3>' +
           '<div class="algo-rows">' + mcqHtml + '</div>' +
         '</div>' +
         '<div class="algo-panel">' +
-          '<h3 class="algo-panel-title"><span>توزيع الصح والخطأ</span><span>' + stats.tfTotal + ' سؤال</span></h3>' +
+          '<h3 class="algo-panel-title"><span>صح وخطأ</span><span>' + stats.tfTotal + '</span></h3>' +
           '<div class="algo-rows">' +
             '<div class="algo-row">' +
               '<div class="algo-row-top">' +
                 '<span class="algo-key-group">' +
                   '<span class="algo-letter is-top" style="min-width:44px">True</span>' +
-                  '<span class="algo-tag">صح</span>' +
                 '</span>' +
-                '<span class="algo-stat">' + truePct + '% <span>(' + stats.tfCounts.true + ' سؤال)</span></span>' +
+                '<span class="algo-stat" dir="ltr">' + truePct + '% • ' + stats.tfCounts.true + '</span>' +
               '</div>' +
               '<div class="algo-track"><div class="algo-fill" style="width:' + truePct + '%"></div></div>' +
             '</div>' +
@@ -253,9 +244,8 @@
               '<div class="algo-row-top">' +
                 '<span class="algo-key-group">' +
                   '<span class="algo-letter" style="min-width:44px">False</span>' +
-                  '<span class="algo-note">خطأ</span>' +
                 '</span>' +
-                '<span class="algo-stat">' + falsePct + '% <span>(' + stats.tfCounts.false + ' سؤال)</span></span>' +
+                '<span class="algo-stat" dir="ltr">' + falsePct + '% • ' + stats.tfCounts.false + '</span>' +
               '</div>' +
               '<div class="algo-track"><div class="algo-fill is-secondary" style="width:' + falsePct + '%"></div></div>' +
             '</div>' +
@@ -264,7 +254,7 @@
       '</div>';
   }
 
-  /* ---------------------------- 10-Second Auto-Vanishing Translation ---------------------------- */
+  /* ---------------------------- 15-Second Silent Translation Bar ---------------------------- */
   function clearTranslationTimer() {
     if (translationTimer.timeoutId) {
       clearTimeout(translationTimer.timeoutId);
@@ -274,13 +264,8 @@
       clearTimeout(translationTimer.fadeTimeoutId);
       translationTimer.fadeTimeoutId = null;
     }
-    if (translationTimer.intervalId) {
-      clearInterval(translationTimer.intervalId);
-      translationTimer.intervalId = null;
-    }
     translationTimer.activeQuestionId = null;
     translationTimer.context = null;
-    translationTimer.expiresAt = 0;
 
     var openBoxes = document.querySelectorAll('.translation-box');
     for (var idx = 0; idx < openBoxes.length; idx++) {
@@ -297,13 +282,11 @@
 
     clearTranslationTimer();
 
-    var DURATION_MS = 10000;
+    var DURATION_MS = 15000;
     var FADE_MS = 300;
-    var expiresAt = Date.now() + DURATION_MS;
 
     translationTimer.activeQuestionId = question.id;
     translationTimer.context = context;
-    translationTimer.expiresAt = expiresAt;
 
     var box = document.createElement('div');
     box.className = 'translation-box';
@@ -311,10 +294,6 @@
     box.setAttribute('role', 'status');
     box.setAttribute('aria-live', 'polite');
     box.innerHTML =
-      '<div class="translation-head">' +
-        '<span class="translation-label">' + svgClock() + '<span>ترجمة السؤال والإجابة الصحيحة</span></span>' +
-        '<span class="translation-timer-pill" data-countdown>10 ث</span>' +
-      '</div>' +
       '<p class="translation-text">' + escapeHtml(question.arTranslation) + '</p>' +
       '<div class="translation-bar-track"><div class="translation-bar-fill"></div></div>';
 
@@ -322,27 +301,14 @@
     slot.appendChild(box);
 
     var bar = box.querySelector('.translation-bar-fill');
-    var countdownEl = box.querySelector('[data-countdown]');
 
-    // Trigger smooth 10s linear shrinking bar from 100% -> 0%
+    // Trigger smooth 15s linear shrinking bar from 100% -> 0%
     if (bar) {
       bar.style.width = '100%';
       void bar.offsetWidth;
       bar.style.transition = 'width ' + DURATION_MS + 'ms linear';
       bar.style.width = '0%';
     }
-
-    translationTimer.intervalId = setInterval(function () {
-      var remainingMs = Math.max(0, translationTimer.expiresAt - Date.now());
-      var secs = Math.ceil(remainingMs / 1000);
-      if (countdownEl) {
-        countdownEl.textContent = secs + ' ث';
-      }
-      if (remainingMs <= 0 && translationTimer.intervalId) {
-        clearInterval(translationTimer.intervalId);
-        translationTimer.intervalId = null;
-      }
-    }, 200);
 
     translationTimer.fadeTimeoutId = setTimeout(function () {
       if (box.parentNode) {
@@ -372,7 +338,7 @@
     var nextLabel = opts.nextLabel || 'التالي';
 
     var progressPct = total > 0 ? Math.round(((index + 1) / total) * 100) : 0;
-    var typeLabel = q.type === 'mcq' ? 'اختيار من متعدد' : 'صح وخطأ';
+    var typeLabel = q.type === 'mcq' ? 'اختياري' : 'صح وخطأ';
     var sourceCode = (q.type === 'mcq' ? 'MCQ #' : 'T/F #') + q.num;
 
     var badgesHtml =
@@ -380,11 +346,11 @@
       '<span class="badge badge-source" dir="ltr">' + sourceCode + '</span>';
 
     if (context === 'mistakes' && mistakeMeta) {
-      badgesHtml += '<span class="badge badge-wrong">أخطأت ×' + mistakeMeta.wrongCount + '</span>';
+      badgesHtml += '<span class="badge badge-wrong" dir="ltr">×' + mistakeMeta.wrongCount + '</span>';
       var streak = opts.displayStreak != null ? opts.displayStreak : (mistakeMeta.streak || 0);
       var masteryClass = streak >= 2 ? 'is-done' : (streak === 0 ? 'is-zero' : '');
-      var masteryText = streak >= 2 ? 'إتقان: 2/2 ✓ تم الحفظ' : 'إتقان: ' + streak + '/2';
-      badgesHtml += '<span class="badge badge-mastery ' + masteryClass + '">' + masteryText + '</span>';
+      var masteryText = streak >= 2 ? '2/2' : (streak + '/2');
+      badgesHtml += '<span class="badge badge-mastery ' + masteryClass + '" dir="ltr">' + masteryText + '</span>';
     }
 
     var optionsHtml = q.options.map(function (opt, i) {
@@ -420,15 +386,15 @@
     if (answerRecord) {
       var isCorrect = answerRecord.isCorrect;
       var bannerTitle = isCorrect
-        ? 'إجابة صحيحة ✓'
-        : 'إجابة خاطئة — الصحيح: <span dir="ltr">' + escapeHtml(formatCorrectLabel(q)) + '</span>';
+        ? 'صحيح'
+        : 'الصحيح: <span dir="ltr">' + escapeHtml(formatCorrectLabel(q)) + '</span>';
 
       var translateBtn = '';
       if (!isCorrect) {
         translateBtn =
           '<button type="button" class="translate-trigger" data-translate-btn="' + q.id + '">' +
             svgTranslate() +
-            '<span>ترجمة الإجابة الصحيحة (10 ثوانٍ)</span>' +
+            '<span>ترجمة</span>' +
             '<kbd class="keycap">R</kbd>' +
           '</button>' +
           '<div data-translation-slot="' + q.id + '"></div>';
@@ -447,7 +413,7 @@
     var removeBtnHtml = showRemoveBtn
       ? '<button type="button" class="remove-mistake-btn" data-remove-mistake="' + q.id + '">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>' +
-          '<span>إزالة من الأخطاء</span>' +
+          '<span>إزالة</span>' +
         '</button>'
       : '';
 
@@ -523,10 +489,6 @@
 
     var q = state.bankQueue[state.bankIndex];
     var ans = state.bankAnswers[q.id] || null;
-    var extraFeedback = '';
-    if (ans && !ans.isCorrect) {
-      extraFeedback = '<span class="feedback-sub">أُضيف تلقائياً إلى «أخطائي»</span>';
-    }
 
     dom.bankStage.innerHTML = buildQuestionCardHtml({
       question: q,
@@ -534,9 +496,8 @@
       total: state.bankQueue.length,
       answerRecord: ans,
       context: 'bank',
-      extraFeedbackHtml: extraFeedback,
       canGoPrev: state.bankIndex > 0,
-      nextLabel: state.bankIndex < state.bankQueue.length - 1 ? 'التالي' : 'البداية من جديد'
+      nextLabel: state.bankIndex < state.bankQueue.length - 1 ? 'التالي' : 'إعادة'
     });
 
     bindBankCardEvents(q);
@@ -625,20 +586,18 @@
     dom.clearMistakesBtn.hidden = (active.length === 0 && mastered.length === 0);
 
     var mostCardContent = mostQ
-      ? '<span class="stat-label">أكثر سؤال بيتكرر خطؤه</span>' +
-        '<span class="stat-value-sm" dir="ltr">' + (mostQ.type === 'mcq' ? 'MCQ #' : 'T/F #') + mostQ.num + ' — ' + escapeHtml(mostQ.question) + '</span>' +
-        '<span class="stat-meta">تكرر خطؤه ×' + most.wrongCount + (mostActive ? ' • اضغط للتدريب' : ' • تم إتقانه ✓') + '</span>'
-      : '<span class="stat-label">أكثر سؤال بيتكرر خطؤه</span>' +
-        '<span class="stat-value-sm">—</span>' +
-        '<span class="stat-meta" style="color:var(--text-muted)">لا توجد أخطاء مسجلة بعد</span>';
+      ? '<span class="stat-label">الأكثر تكراراً</span>' +
+        '<span class="stat-value-sm" dir="ltr">' + (mostQ.type === 'mcq' ? 'MCQ #' : 'T/F #') + mostQ.num + ' • ×' + most.wrongCount + '</span>'
+      : '<span class="stat-label">الأكثر تكراراً</span>' +
+        '<span class="stat-value-sm">—</span>';
 
     dom.mistakesStats.innerHTML =
       '<div class="stat-card">' +
-        '<span class="stat-label">أخطاء نشطة</span>' +
+        '<span class="stat-label">نشطة</span>' +
         '<span class="stat-value is-crimson">' + active.length + '</span>' +
       '</div>' +
       '<div class="stat-card">' +
-        '<span class="stat-label">تم إتقانها</span>' +
+        '<span class="stat-label">مُتقَنة</span>' +
         '<span class="stat-value is-success">' + mastered.length + '</span>' +
       '</div>' +
       '<button type="button" class="stat-card" id="most-missed-btn" ' + (mostActive ? '' : 'disabled') + '>' +
@@ -679,13 +638,8 @@
             '<div class="empty-icon">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>' +
             '</div>' +
-            '<h3 class="empty-title">' + (masteredCount > 0 ? 'ممتاز! أتقنت جميع أخطائك ✓' : 'سجل أخطائك نظيف تماماً') + '</h3>' +
-            '<p class="empty-desc">' +
-              (masteredCount > 0
-                ? 'نجحت في إتقان ' + masteredCount + ' سؤال بقاعدة الإجابتين المتتاليتين الصحيحتين (2/2). استمر في المراجعة السريعة من بنك الأسئلة.'
-                : 'أي سؤال تجاوبه خطأ في بنك الأسئلة سيظهر هنا تلقائياً مرتباً من الأكثر خطأً، ومع قاعدة الإتقان مرتين متتاليتين.') +
-            '</p>' +
-            '<button type="button" class="nav-btn nav-btn-primary" id="go-bank-from-empty">الانتقال إلى بنك الأسئلة</button>' +
+            '<h3 class="empty-title">' + (masteredCount > 0 ? 'تم إتقان الكل' : 'لا توجد أخطاء') + '</h3>' +
+            '<button type="button" class="nav-btn nav-btn-primary" id="go-bank-from-empty">بنك الأسئلة</button>' +
           '</div>';
         var goBtn = document.getElementById('go-bank-from-empty');
         if (goBtn) {
@@ -718,12 +672,12 @@
     if (res) {
       if (res.isCorrect) {
         if (res.justMastered) {
-          extraFeedback = '<span class="feedback-sub">إتقان: 2/2 ✓ تم الحفظ والخروج من الأخطاء</span>';
+          extraFeedback = '<span class="feedback-sub">مُتقَن 2/2</span>';
         } else {
-          extraFeedback = '<span class="feedback-sub">إتقان: ' + res.streakAfter + '/2 — إجابة صحيحة أخرى لإتقانه</span>';
+          extraFeedback = '<span class="feedback-sub" dir="ltr">' + res.streakAfter + '/2</span>';
         }
       } else {
-        extraFeedback = '<span class="feedback-sub">أُعيد السؤال تلقائياً خلال ' + res.requeuedIn + ' أسئلة لتثبيت الإجابة</span>';
+        extraFeedback = '<span class="feedback-sub">يُعاد قريباً</span>';
       }
     }
 
@@ -740,7 +694,7 @@
       extraFeedbackHtml: extraFeedback,
       showRemoveBtn: !meta.mastered,
       canGoPrev: state.drillHistory.length > 0,
-      nextLabel: hasMore ? 'التالي' : 'إنهاء الجولة'
+      nextLabel: hasMore ? 'التالي' : 'إنهاء'
     });
 
     bindMistakeCardEvents(q);
@@ -911,8 +865,7 @@
           '<div class="empty-icon">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>' +
           '</div>' +
-          '<h3 class="empty-title">لا توجد أخطاء نشطة حالياً</h3>' +
-          '<p class="empty-desc">كل سؤال تجاوبه خطأ سيُحفظ هنا مع عدد مرات الخطأ والإجابة الصحيحة وترجمتها للمراجعة السريعة.</p>' +
+          '<h3 class="empty-title">لا توجد أخطاء</h3>' +
         '</div>';
       return;
     }
@@ -928,11 +881,11 @@
           '<div class="mistake-row-head">' +
             '<div class="q-badges">' +
               '<span class="badge badge-source" dir="ltr">' + sourceCode + '</span>' +
-              '<span class="badge badge-wrong">أخطأت ×' + rec.wrongCount + '</span>' +
-              '<span class="badge badge-mastery ' + (streak === 0 ? 'is-zero' : '') + '">إتقان: ' + streak + '/2</span>' +
+              '<span class="badge badge-wrong" dir="ltr">×' + rec.wrongCount + '</span>' +
+              '<span class="badge badge-mastery ' + (streak === 0 ? 'is-zero' : '') + '" dir="ltr">' + streak + '/2</span>' +
             '</div>' +
             '<div class="mistake-row-actions">' +
-              '<button type="button" class="mini-btn mini-btn-primary" data-drill-jump="' + q.id + '">تدرّب الآن</button>' +
+              '<button type="button" class="mini-btn mini-btn-primary" data-drill-jump="' + q.id + '">تدريب</button>' +
               '<button type="button" class="mini-btn mini-btn-danger" data-list-remove="' + q.id + '">إزالة</button>' +
             '</div>' +
           '</div>' +
@@ -1113,7 +1066,7 @@
       state.bankShuffled = !state.bankShuffled;
       dom.shuffleToggle.classList.toggle('is-active', state.bankShuffled);
       dom.shuffleToggle.setAttribute('aria-pressed', String(state.bankShuffled));
-      dom.shuffleLabel.textContent = state.bankShuffled ? 'ترتيب عشوائي' : 'بالترتيب';
+      dom.shuffleLabel.textContent = state.bankShuffled ? 'عشوائي' : 'بالترتيب';
       buildBankQueue();
       renderBank();
     });
@@ -1142,7 +1095,7 @@
 
     dom.clearMistakesBtn.addEventListener('click', function () {
       clearTranslationTimer();
-      if (window.confirm('هل تريد مسح كل سجل الأخطاء والمُتقن؟')) {
+      if (window.confirm('مسح سجل الأخطاء؟')) {
         Store.clearAllMistakes();
         buildMistakeDrillQueue();
         renderMistakes();

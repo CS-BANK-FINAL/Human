@@ -1,10 +1,10 @@
 /* ==========================================================================
-   Persistent LocalStorage Store — Introduction to Law & Human Rights (NMU)
+   Persistent LocalStorage Store — Introduction to Law & Human Rights
    Safe in-memory fallback when localStorage is unavailable.
    ========================================================================== */
 
 (function () {
-  var STORAGE_KEY = 'hr_bank_nmu_v1';
+  var STORAGE_KEY = 'hr_bank_v1';
 
   function defaultState() {
     return {
