@@ -1,154 +1,166 @@
-(function (global) {
-  const THEME_KEY = 'arabic_exam_theme';
-  const MISTAKES_KEY = 'arabic_exam_mistakes_v1';
-  const HISTORY_KEY = 'arabic_exam_history_v1';
+/* ==========================================================================
+   Persistent LocalStorage Store — Introduction to Law & Human Rights (NMU)
+   Safe in-memory fallback when localStorage is unavailable.
+   ========================================================================== */
 
-  function readJson(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (!raw) return fallback;
-      return JSON.parse(raw);
-    } catch {
-      return fallback;
-    }
-  }
+(function () {
+  var STORAGE_KEY = 'hr_bank_nmu_v1';
 
-  function writeJson(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      // ignore storage errors
-    }
-  }
-
-  let theme = 'light';
-  try {
-    theme = localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
-  } catch {
-    theme = 'light';
-  }
-
-  let mistakes = readJson(MISTAKES_KEY, {});
-  let examHistory = readJson(HISTORY_KEY, []);
-
-  function applyTheme(nextTheme) {
-    theme = nextTheme === 'dark' ? 'dark' : 'light';
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch {
-      // ignore
-    }
-  }
-
-  function getTheme() {
-    return theme;
-  }
-
-  function toggleTheme() {
-    applyTheme(theme === 'light' ? 'dark' : 'light');
-    return theme;
-  }
-
-  function getMistakes() {
-    return mistakes;
-  }
-
-  function getMistakeCount() {
-    return Object.keys(mistakes).length;
-  }
-
-  function recordWrong(questionId) {
-    const existing = mistakes[questionId];
-    mistakes[questionId] = {
-      questionId,
-      wrongCount: existing ? existing.wrongCount + 1 : 1,
-      consecutiveCorrect: 0,
-      lastMissedAt: Date.now(),
+  function defaultState() {
+    return {
+      theme: 'light',
+      mistakes: {}
     };
-    writeJson(MISTAKES_KEY, mistakes);
   }
 
-  function recordWrongBatch(questionIds) {
-    if (!questionIds || questionIds.length === 0) return;
-    const now = Date.now();
-    for (let i = 0; i < questionIds.length; i++) {
-      const id = questionIds[i];
-      const existing = mistakes[id];
-      mistakes[id] = {
-        questionId: id,
-        wrongCount: existing ? existing.wrongCount + 1 : 1,
-        consecutiveCorrect: 0,
-        lastMissedAt: now,
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return defaultState();
+      return {
+        theme: parsed.theme === 'dark' ? 'dark' : 'light',
+        mistakes: parsed.mistakes && typeof parsed.mistakes === 'object' ? parsed.mistakes : {}
       };
+    } catch (e) {
+      return defaultState();
     }
-    writeJson(MISTAKES_KEY, mistakes);
   }
 
-  function recordMistakeCorrect(questionId) {
-    const existing = mistakes[questionId];
-    if (!existing) return 'progress';
-    const nextStreak = existing.consecutiveCorrect + 1;
-    if (nextStreak >= 2) {
-      delete mistakes[questionId];
-      writeJson(MISTAKES_KEY, mistakes);
-      return 'mastered';
+  var state = loadState();
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      // Ignore quota / privacy mode errors cleanly
     }
-    mistakes[questionId] = {
-      ...existing,
-      consecutiveCorrect: nextStreak,
-    };
-    writeJson(MISTAKES_KEY, mistakes);
-    return 'progress';
   }
 
-  function dismissMistake(questionId) {
-    if (!mistakes[questionId]) return;
-    delete mistakes[questionId];
-    writeJson(MISTAKES_KEY, mistakes);
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
   }
 
-  function clearMistakes() {
-    mistakes = {};
-    writeJson(MISTAKES_KEY, mistakes);
-  }
+  window.HRStore = {
+    getTheme: function () {
+      return state.theme;
+    },
 
-  function getExamHistory() {
-    return examHistory;
-  }
+    setTheme: function (theme) {
+      state.theme = theme === 'dark' ? 'dark' : 'light';
+      applyTheme(state.theme);
+      saveState();
+      return state.theme;
+    },
 
-  function addExamHistory(item) {
-    examHistory = [
-      {
-        id: 'exam-' + Date.now(),
-        date: Date.now(),
-        total: item.total,
-        correct: item.correct,
-        percentage: item.percentage,
-        timed: item.timed,
-      },
-      ...examHistory.slice(0, 19),
-    ];
-    writeJson(HISTORY_KEY, examHistory);
-  }
+    toggleTheme: function () {
+      return this.setTheme(state.theme === 'dark' ? 'light' : 'dark');
+    },
 
-  applyTheme(theme);
+    getMistake: function (id) {
+      return state.mistakes[id] || null;
+    },
 
-  global.APP_STORE = {
-    getTheme,
-    toggleTheme,
-    getMistakes,
-    getMistakeCount,
-    recordWrong,
-    recordWrongBatch,
-    recordMistakeCorrect,
-    dismissMistake,
-    clearMistakes,
-    getExamHistory,
-    addExamHistory,
+    recordWrong: function (id) {
+      var existing = state.mistakes[id];
+      var record = {
+        id: id,
+        wrongCount: existing ? existing.wrongCount + 1 : 1,
+        streak: 0,
+        lastMissedAt: Date.now(),
+        mastered: false,
+        masteredAt: null
+      };
+      state.mistakes[id] = record;
+      saveState();
+      return record;
+    },
+
+    recordCorrectInMistakes: function (id) {
+      var existing = state.mistakes[id];
+      if (!existing || existing.mastered) {
+        return { record: existing || null, justMastered: false };
+      }
+
+      var nextStreak = Math.min(2, (existing.streak || 0) + 1);
+      var justMastered = nextStreak >= 2;
+      var updated = {
+        id: existing.id,
+        wrongCount: existing.wrongCount,
+        streak: nextStreak,
+        lastMissedAt: existing.lastMissedAt,
+        mastered: justMastered,
+        masteredAt: justMastered ? Date.now() : null
+      };
+      state.mistakes[id] = updated;
+      saveState();
+      return { record: updated, justMastered: justMastered };
+    },
+
+    removeMistake: function (id) {
+      if (state.mistakes[id]) {
+        delete state.mistakes[id];
+        saveState();
+        return true;
+      }
+      return false;
+    },
+
+    getActiveMistakes: function () {
+      var list = [];
+      for (var id in state.mistakes) {
+        if (Object.prototype.hasOwnProperty.call(state.mistakes, id)) {
+          var rec = state.mistakes[id];
+          if (rec && !rec.mastered) {
+            list.push(rec);
+          }
+        }
+      }
+      list.sort(function (a, b) {
+        if (b.wrongCount !== a.wrongCount) return b.wrongCount - a.wrongCount;
+        if (a.streak !== b.streak) return a.streak - b.streak;
+        return (b.lastMissedAt || 0) - (a.lastMissedAt || 0);
+      });
+      return list;
+    },
+
+    getMasteredMistakes: function () {
+      var list = [];
+      for (var id in state.mistakes) {
+        if (Object.prototype.hasOwnProperty.call(state.mistakes, id)) {
+          var rec = state.mistakes[id];
+          if (rec && rec.mastered) {
+            list.push(rec);
+          }
+        }
+      }
+      list.sort(function (a, b) {
+        return (b.masteredAt || 0) - (a.masteredAt || 0);
+      });
+      return list;
+    },
+
+    getMostMissed: function () {
+      var active = this.getActiveMistakes();
+      if (active.length > 0) return active[0];
+      var all = [];
+      for (var id in state.mistakes) {
+        if (Object.prototype.hasOwnProperty.call(state.mistakes, id)) {
+          if (state.mistakes[id]) all.push(state.mistakes[id]);
+        }
+      }
+      if (all.length === 0) return null;
+      all.sort(function (a, b) {
+        if (b.wrongCount !== a.wrongCount) return b.wrongCount - a.wrongCount;
+        return (b.lastMissedAt || 0) - (a.lastMissedAt || 0);
+      });
+      return all[0];
+    },
+
+    clearAllMistakes: function () {
+      state.mistakes = {};
+      saveState();
+    }
   };
-})(window);
+})();

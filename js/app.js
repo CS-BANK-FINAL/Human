@@ -1,1596 +1,1166 @@
+/* ==========================================================================
+   Application Engine — Introduction to Law & Human Rights (NMU)
+   - Dynamic Answer Pattern Algorithm Bar («خوارزمية الإجابات»)
+   - Fast Memorization Test Bank (120 Qs, Filter, Shuffle, Score)
+   - 10-Second Auto-Vanishing Arabic Translation Engine
+   - Ultra-Smart Adaptive Mistake Mastery System (Worst-First + Re-Queue + 2x Rule)
+   - Laptop Keyboard-First Controller
+   ========================================================================== */
+
 (function () {
-  const DATA = window.APP_DATA;
-  const STORE = window.APP_STORE;
-  const EXAM = window.APP_EXAM;
-  const MINDMAP = window.APP_MINDMAP;
+  'use strict';
 
-  const TABS = [
-    { id: 'practice', label: 'التدريب الذكي' },
-    { id: 'exam', label: 'الامتحان المتوقع' },
-    { id: 'mindmaps', label: 'الخرائط الذهنية' },
-    { id: 'mistakes', label: 'أخطائي' },
-  ];
+  var ALL_QUESTIONS = Array.isArray(window.HR_QUESTIONS) ? window.HR_QUESTIONS : [];
+  var QUESTION_MAP = {};
+  for (var i = 0; i < ALL_QUESTIONS.length; i++) {
+    QUESTION_MAP[ALL_QUESTIONS[i].id] = ALL_QUESTIONS[i];
+  }
 
-  const FILTER_PILLS = [
-    { id: 'all', label: 'الكل' },
-    { id: 'frequent', label: 'الأكثر تكراراً ★' },
-    { id: 'traps', label: 'فخاخ الدكتور' },
-    { id: 'predicted', label: 'متوقع جديد' },
-    { id: 'thisYear', label: 'أسئلة السنة دي' },
-  ];
+  var Store = window.HRStore;
 
-  const SUN_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
-  const MOON_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  /* ---------------------------- App State ---------------------------- */
+  var state = {
+    activeTab: 'bank',           // 'bank' | 'mistakes'
+    algoOpen: false,
 
-  const state = {
-    activeTab: 'practice',
+    // Test Bank state
+    bankFilter: 'all',           // 'all' | 'mcq' | 'tf'
+    bankShuffled: false,
+    bankQueue: [],
+    bankIndex: 0,
+    bankAnswers: {},             // { [questionId]: { selected, isCorrect } }
 
-    // Practice view
-    practiceFilter: 'all',
-    practiceUnit: 'all',
-    practiceIdx: 0,
-    practiceAnswers: {},
-    customQuiz: null,
-
-    // Exam view
-    examPhase: 'setup',
-    examMode: '50', // '50' | '60' | 'thisYear'
-    examTimed: true,
-    examQuestions: [],
-    examIdx: 0,
-    examAnswers: {},
-    examSkipped: {},
-    examSecondsLeft: 45 * 60,
-    examNavOpen: false,
-    examTimerId: null,
-
-    // Mind maps view
-    activeMapId: DATA.MIND_MAPS[0].id,
-    expandedNodes: { [DATA.MIND_MAPS[0].root.nodeId]: true },
-    mmFullscreen: false,
-    mmToast: null,
-    mmToastTimerId: null,
-    mmController: null,
-
-    // Mistakes view
-    mistakeDrillQueue: null,
-    mistakeDrillIdx: 0,
-    mistakeSelected: null,
-    mistakeStatusNote: null,
-    confirmClearMistakes: false,
-
-    // Keyboard tactile press timer
-    pressTimerId: null,
+    // Mistakes Engine state
+    mistakesMode: 'drill',       // 'drill' | 'list'
+    drillQueue: [],              // Array of question IDs
+    drillIndex: 0,
+    drillCurrentResult: null,    // { selected, isCorrect, streakAfter, justMastered, requeuedIn }
+    drillHistory: []             // Array of { index, qid, result } for Backspace/ArrowLeft
   };
 
-  const navEl = document.getElementById('nav-tabs');
-  const themeBtnEl = document.getElementById('theme-toggle');
-  const mainEl = document.getElementById('main-content');
-  const modalRootEl = document.getElementById('modal-root');
+  // Single active 10-second translation timer
+  var translationTimer = {
+    timeoutId: null,
+    fadeTimeoutId: null,
+    intervalId: null,
+    activeQuestionId: null,
+    context: null,
+    expiresAt: 0
+  };
 
-  function esc(str) {
+  /* ---------------------------- DOM Refs ---------------------------- */
+  var dom = {
+    tabBtnBank: document.getElementById('tab-btn-bank'),
+    tabBtnMistakes: document.getElementById('tab-btn-mistakes'),
+    panelBank: document.getElementById('panel-bank'),
+    panelMistakes: document.getElementById('panel-mistakes'),
+    mistakesBadge: document.getElementById('mistakes-badge'),
+    themeToggle: document.getElementById('theme-toggle'),
+    themeLabel: document.getElementById('theme-label'),
+
+    algoCard: document.querySelector('.algo-card'),
+    algoToggle: document.getElementById('algo-toggle'),
+    algoSummaryPill: document.getElementById('algo-summary-pill'),
+    algoDrawer: document.getElementById('algo-drawer'),
+
+    filterPills: document.querySelectorAll('.filter-pill'),
+    shuffleToggle: document.getElementById('shuffle-toggle'),
+    shuffleLabel: document.getElementById('shuffle-label'),
+    sessionScore: document.getElementById('session-score'),
+    resetBankBtn: document.getElementById('reset-bank-btn'),
+    bankStage: document.getElementById('bank-stage'),
+
+    mistakesStats: document.getElementById('mistakes-stats'),
+    modeDrillBtn: document.getElementById('mode-drill-btn'),
+    modeListBtn: document.getElementById('mode-list-btn'),
+    clearMistakesBtn: document.getElementById('clear-mistakes-btn'),
+    mistakesStage: document.getElementById('mistakes-stage')
+  };
+
+  /* ---------------------------- Utilities ---------------------------- */
+  function escapeHtml(str) {
     return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
-  function formatTime(totalSeconds) {
-    const mins = Math.floor(totalSeconds / 60);
-    const secs = totalSeconds % 60;
-    return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+  function shuffleArray(arr) {
+    var copy = arr.slice();
+    for (var idx = copy.length - 1; idx > 0; idx--) {
+      var rand = Math.floor(Math.random() * (idx + 1));
+      var tmp = copy[idx];
+      copy[idx] = copy[rand];
+      copy[rand] = tmp;
+    }
+    return copy;
   }
 
-  function stopExamTimer() {
-    if (state.examTimerId !== null) {
-      window.clearInterval(state.examTimerId);
-      state.examTimerId = null;
+  function getOptionText(q, key) {
+    for (var idx = 0; idx < q.options.length; idx++) {
+      if (q.options[idx].key === key) {
+        return q.options[idx].text;
+      }
+    }
+    return key;
+  }
+
+  function formatCorrectLabel(q) {
+    var txt = getOptionText(q, q.answer);
+    if (q.type === 'mcq') {
+      return q.answer.toUpperCase() + ') ' + txt;
+    }
+    return txt;
+  }
+
+  function svgCheck() {
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+  }
+
+  function svgX() {
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+  }
+
+  function svgTranslate() {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></svg>';
+  }
+
+  function svgClock() {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>';
+  }
+
+  /* ---------------------------- Theme & Badges ---------------------------- */
+  function updateThemeUI() {
+    var theme = Store.getTheme();
+    document.documentElement.setAttribute('data-theme', theme);
+    if (dom.themeLabel) {
+      dom.themeLabel.textContent = theme === 'dark' ? 'وضع أبيض' : 'وضع أسود';
     }
   }
 
-  function startExamTimer() {
-    stopExamTimer();
-    if (!state.examTimed || state.examPhase !== 'running') return;
-    state.examTimerId = window.setInterval(function () {
-      state.examSecondsLeft -= 1;
-      if (state.examSecondsLeft <= 0) {
-        finishExam();
-        return;
-      }
-      const timerNode = document.getElementById('exam-timer-display');
-      if (timerNode) {
-        timerNode.textContent = formatTime(state.examSecondsLeft);
-      }
-    }, 1000);
-  }
-
-  function destroyMindMapController() {
-    if (state.mmController) {
-      state.mmController.destroy();
-      state.mmController = null;
-    }
-  }
-
-  function setModalOpen(open) {
-    if (open) {
-      document.body.classList.add('modal-open');
+  function updateMistakesBadge() {
+    var count = Store.getActiveMistakes().length;
+    dom.mistakesBadge.textContent = String(count);
+    if (count > 0) {
+      dom.mistakesBadge.classList.add('has-items');
     } else {
-      document.body.classList.remove('modal-open');
+      dom.mistakesBadge.classList.remove('has-items');
     }
   }
 
-  // =========================================================
-  // TOP BAR RENDERING
-  // =========================================================
-  function renderTopBar() {
-    const mistakeCount = STORE.getMistakeCount();
-    navEl.innerHTML = TABS.map(function (tab) {
-      const activeClass = state.activeTab === tab.id ? ' is-active' : '';
-      const badgeHtml =
-        tab.id === 'mistakes' && mistakeCount > 0
-          ? '<span class="nav-badge tabular">' + mistakeCount + '</span>'
-          : '';
+  /* ---------------------------- Answer Pattern Algorithm ---------------------------- */
+  function computeAlgorithmStats() {
+    var mcqTotal = 0;
+    var tfTotal = 0;
+    var mcqCounts = { c: 0, b: 0, a: 0, d: 0 };
+    var mcqExamples = { a: [], d: [] };
+    var tfCounts = { true: 0, false: 0 };
+
+    for (var idx = 0; idx < ALL_QUESTIONS.length; idx++) {
+      var q = ALL_QUESTIONS[idx];
+      if (q.type === 'mcq') {
+        mcqTotal++;
+        if (Object.prototype.hasOwnProperty.call(mcqCounts, q.answer)) {
+          mcqCounts[q.answer]++;
+        }
+        if (q.answer === 'a' || q.answer === 'd') {
+          mcqExamples[q.answer].push('Q' + q.num + ': ' + getOptionText(q, q.answer));
+        }
+      } else {
+        tfTotal++;
+        if (Object.prototype.hasOwnProperty.call(tfCounts, q.answer)) {
+          tfCounts[q.answer]++;
+        }
+      }
+    }
+
+    var pct = function (count, total) {
+      return total > 0 ? ((count / total) * 100).toFixed(1) : '0.0';
+    };
+
+    var cbCount = mcqCounts.c + mcqCounts.b;
+
+    return {
+      mcqTotal: mcqTotal,
+      tfTotal: tfTotal,
+      mcqCounts: mcqCounts,
+      mcqExamples: mcqExamples,
+      cbPct: pct(cbCount, mcqTotal),
+      tfCounts: tfCounts,
+      pct: pct
+    };
+  }
+
+  function renderAlgorithmStats() {
+    var stats = computeAlgorithmStats();
+    dom.algoSummaryPill.textContent = stats.cbPct + '% من الاختياري C أو B';
+
+    var mcqRows = [
+      { key: 'c', label: 'C', tag: 'الأغلب!', cls: 'is-top', fillCls: '', count: stats.mcqCounts.c, note: '' },
+      { key: 'b', label: 'B', tag: 'الثاني مباشرة!', cls: 'is-top', fillCls: 'is-secondary', count: stats.mcqCounts.b, note: '' },
+      { key: 'a', label: 'A', tag: '', cls: '', fillCls: 'is-minor', count: stats.mcqCounts.a, note: stats.mcqExamples.a.join('، ') },
+      { key: 'd', label: 'D', tag: '', cls: '', fillCls: 'is-minor', count: stats.mcqCounts.d, note: stats.mcqExamples.d.join('، ') }
+    ];
+
+    var mcqHtml = mcqRows.map(function (row) {
+      var p = stats.pct(row.count, stats.mcqTotal);
       return (
-        '<button type="button" class="nav-tab' +
-        activeClass +
-        '" data-tab="' +
-        tab.id +
-        '">' +
-        '<span>' +
-        esc(tab.label) +
-        '</span>' +
-        badgeHtml +
+        '<div class="algo-row">' +
+          '<div class="algo-row-top">' +
+            '<span class="algo-key-group">' +
+              '<span class="algo-letter ' + row.cls + '">' + row.label + '</span>' +
+              (row.tag ? '<span class="algo-tag">' + escapeHtml(row.tag) + '</span>' : '') +
+              (row.note ? '<span class="algo-note" dir="ltr">' + escapeHtml(row.note) + '</span>' : '') +
+            '</span>' +
+            '<span class="algo-stat">' + p + '% <span>(' + row.count + ' سؤال)</span></span>' +
+          '</div>' +
+          '<div class="algo-track">' +
+            '<div class="algo-fill ' + row.fillCls + '" style="width:' + p + '%"></div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    var truePct = stats.pct(stats.tfCounts.true, stats.tfTotal);
+    var falsePct = stats.pct(stats.tfCounts.false, stats.tfTotal);
+
+    dom.algoDrawer.innerHTML =
+      '<div class="algo-callout">' +
+        '<span>قاعدة الحسم السريع: <strong>' + stats.cbPct + '% من أسئلة الاختيار إجابتها C أو B</strong></span>' +
+        '<span class="algo-note">محسوبة لحظياً من ' + ALL_QUESTIONS.length + ' سؤال</span>' +
+      '</div>' +
+      '<div class="algo-grid">' +
+        '<div class="algo-panel">' +
+          '<h3 class="algo-panel-title"><span>توزيع الاختيار من متعدد</span><span>' + stats.mcqTotal + ' سؤال</span></h3>' +
+          '<div class="algo-rows">' + mcqHtml + '</div>' +
+        '</div>' +
+        '<div class="algo-panel">' +
+          '<h3 class="algo-panel-title"><span>توزيع الصح والخطأ</span><span>' + stats.tfTotal + ' سؤال</span></h3>' +
+          '<div class="algo-rows">' +
+            '<div class="algo-row">' +
+              '<div class="algo-row-top">' +
+                '<span class="algo-key-group">' +
+                  '<span class="algo-letter is-top" style="min-width:44px">True</span>' +
+                  '<span class="algo-tag">صح</span>' +
+                '</span>' +
+                '<span class="algo-stat">' + truePct + '% <span>(' + stats.tfCounts.true + ' سؤال)</span></span>' +
+              '</div>' +
+              '<div class="algo-track"><div class="algo-fill" style="width:' + truePct + '%"></div></div>' +
+            '</div>' +
+            '<div class="algo-row">' +
+              '<div class="algo-row-top">' +
+                '<span class="algo-key-group">' +
+                  '<span class="algo-letter" style="min-width:44px">False</span>' +
+                  '<span class="algo-note">خطأ</span>' +
+                '</span>' +
+                '<span class="algo-stat">' + falsePct + '% <span>(' + stats.tfCounts.false + ' سؤال)</span></span>' +
+              '</div>' +
+              '<div class="algo-track"><div class="algo-fill is-secondary" style="width:' + falsePct + '%"></div></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  /* ---------------------------- 10-Second Auto-Vanishing Translation ---------------------------- */
+  function clearTranslationTimer() {
+    if (translationTimer.timeoutId) {
+      clearTimeout(translationTimer.timeoutId);
+      translationTimer.timeoutId = null;
+    }
+    if (translationTimer.fadeTimeoutId) {
+      clearTimeout(translationTimer.fadeTimeoutId);
+      translationTimer.fadeTimeoutId = null;
+    }
+    if (translationTimer.intervalId) {
+      clearInterval(translationTimer.intervalId);
+      translationTimer.intervalId = null;
+    }
+    translationTimer.activeQuestionId = null;
+    translationTimer.context = null;
+    translationTimer.expiresAt = 0;
+
+    var openBoxes = document.querySelectorAll('.translation-box');
+    for (var idx = 0; idx < openBoxes.length; idx++) {
+      openBoxes[idx].remove();
+    }
+  }
+
+  function triggerTranslation(question, context) {
+    if (!question) return;
+
+    var stage = context === 'bank' ? dom.bankStage : dom.mistakesStage;
+    var slot = stage.querySelector('[data-translation-slot="' + question.id + '"]');
+    if (!slot) return;
+
+    clearTranslationTimer();
+
+    var DURATION_MS = 10000;
+    var FADE_MS = 300;
+    var expiresAt = Date.now() + DURATION_MS;
+
+    translationTimer.activeQuestionId = question.id;
+    translationTimer.context = context;
+    translationTimer.expiresAt = expiresAt;
+
+    var box = document.createElement('div');
+    box.className = 'translation-box';
+    box.setAttribute('dir', 'rtl');
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-live', 'polite');
+    box.innerHTML =
+      '<div class="translation-head">' +
+        '<span class="translation-label">' + svgClock() + '<span>ترجمة السؤال والإجابة الصحيحة</span></span>' +
+        '<span class="translation-timer-pill" data-countdown>10 ث</span>' +
+      '</div>' +
+      '<p class="translation-text">' + escapeHtml(question.arTranslation) + '</p>' +
+      '<div class="translation-bar-track"><div class="translation-bar-fill"></div></div>';
+
+    slot.innerHTML = '';
+    slot.appendChild(box);
+
+    var bar = box.querySelector('.translation-bar-fill');
+    var countdownEl = box.querySelector('[data-countdown]');
+
+    // Trigger smooth 10s linear shrinking bar from 100% -> 0%
+    if (bar) {
+      bar.style.width = '100%';
+      void bar.offsetWidth;
+      bar.style.transition = 'width ' + DURATION_MS + 'ms linear';
+      bar.style.width = '0%';
+    }
+
+    translationTimer.intervalId = setInterval(function () {
+      var remainingMs = Math.max(0, translationTimer.expiresAt - Date.now());
+      var secs = Math.ceil(remainingMs / 1000);
+      if (countdownEl) {
+        countdownEl.textContent = secs + ' ث';
+      }
+      if (remainingMs <= 0 && translationTimer.intervalId) {
+        clearInterval(translationTimer.intervalId);
+        translationTimer.intervalId = null;
+      }
+    }, 200);
+
+    translationTimer.fadeTimeoutId = setTimeout(function () {
+      if (box.parentNode) {
+        box.classList.add('is-fading');
+      }
+    }, DURATION_MS - FADE_MS);
+
+    translationTimer.timeoutId = setTimeout(function () {
+      if (box.parentNode) {
+        box.remove();
+      }
+      clearTranslationTimer();
+    }, DURATION_MS);
+  }
+
+  /* ---------------------------- Shared Question Card Renderer ---------------------------- */
+  function buildQuestionCardHtml(opts) {
+    var q = opts.question;
+    var index = opts.index;
+    var total = opts.total;
+    var answerRecord = opts.answerRecord; // null or { selected, isCorrect }
+    var context = opts.context;           // 'bank' | 'mistakes'
+    var mistakeMeta = opts.mistakeMeta;   // optional store record
+    var extraFeedbackHtml = opts.extraFeedbackHtml || '';
+    var showRemoveBtn = Boolean(opts.showRemoveBtn);
+    var canGoPrev = Boolean(opts.canGoPrev);
+    var nextLabel = opts.nextLabel || 'التالي';
+
+    var progressPct = total > 0 ? Math.round(((index + 1) / total) * 100) : 0;
+    var typeLabel = q.type === 'mcq' ? 'اختيار من متعدد' : 'صح وخطأ';
+    var sourceCode = (q.type === 'mcq' ? 'MCQ #' : 'T/F #') + q.num;
+
+    var badgesHtml =
+      '<span class="badge badge-type">' + typeLabel + '</span>' +
+      '<span class="badge badge-source" dir="ltr">' + sourceCode + '</span>';
+
+    if (context === 'mistakes' && mistakeMeta) {
+      badgesHtml += '<span class="badge badge-wrong">أخطأت ×' + mistakeMeta.wrongCount + '</span>';
+      var streak = opts.displayStreak != null ? opts.displayStreak : (mistakeMeta.streak || 0);
+      var masteryClass = streak >= 2 ? 'is-done' : (streak === 0 ? 'is-zero' : '');
+      var masteryText = streak >= 2 ? 'إتقان: 2/2 ✓ تم الحفظ' : 'إتقان: ' + streak + '/2';
+      badgesHtml += '<span class="badge badge-mastery ' + masteryClass + '">' + masteryText + '</span>';
+    }
+
+    var optionsHtml = q.options.map(function (opt, i) {
+      var keyBadge = q.type === 'mcq' ? opt.key : (i === 0 ? 'T' : 'F');
+      var classes = ['option-btn'];
+      var statusIcon = '';
+
+      if (answerRecord) {
+        if (opt.key === q.answer) {
+          classes.push('is-correct');
+          statusIcon = '<span class="option-status-icon">' + svgCheck() + '</span>';
+        } else if (opt.key === answerRecord.selected && !answerRecord.isCorrect) {
+          classes.push('is-wrong');
+          statusIcon = '<span class="option-status-icon">' + svgX() + '</span>';
+        } else {
+          classes.push('is-dimmed');
+        }
+      }
+
+      return (
+        '<button type="button" class="' + classes.join(' ') + '" data-option-key="' + opt.key + '" ' +
+        (answerRecord ? 'disabled' : '') + '>' +
+          '<span class="option-left">' +
+            '<span class="option-key">' + keyBadge + '</span>' +
+            '<span class="option-text">' + escapeHtml(opt.text) + '</span>' +
+          '</span>' +
+          (statusIcon || '<span class="option-shortcut keycap">' + (i + 1) + '</span>') +
         '</button>'
       );
     }).join('');
 
-    const isDark = STORE.getTheme() === 'dark';
-    themeBtnEl.innerHTML = isDark
-      ? SUN_ICON + '<span>نهاري</span>'
-      : MOON_ICON + '<span>ليلي</span>';
-    themeBtnEl.setAttribute(
-      'aria-label',
-      isDark ? 'التبديل إلى الوضع النهاري (T)' : 'التبديل إلى الوضع الليلي (T)'
-    );
-  }
+    var feedbackHtml = '';
+    if (answerRecord) {
+      var isCorrect = answerRecord.isCorrect;
+      var bannerTitle = isCorrect
+        ? 'إجابة صحيحة ✓'
+        : 'إجابة خاطئة — الصحيح: <span dir="ltr">' + escapeHtml(formatCorrectLabel(q)) + '</span>';
 
-  // =========================================================
-  // SHARED QUESTION CARD TEMPLATE
-  // =========================================================
-  function renderQuestionCardHtml(opts) {
-    const q = opts.question;
-    const unit = DATA.UNIT_MAP[q.unitId];
-    const isMcq = q.type === 'mcq';
-    const selectedIndex = opts.selectedIndex;
-    const isAnswered = selectedIndex !== null && selectedIndex !== undefined;
-    const reveal = opts.revealAnswer;
-    const isWrong = reveal && isAnswered && selectedIndex !== q.correctIndex;
-
-    const correctOptionText = q.options[q.correctIndex];
-    const correctionLine =
-      reveal && isAnswered && (isWrong || q.correction)
-        ? q.correction ||
-          (isMcq
-            ? DATA.MCQ_LETTERS[q.correctIndex] + ') ' + correctOptionText
-            : correctOptionText)
-        : null;
-
-    const sourceClass = q.source === 'predicted' ? 'tag tag-solid' : 'tag';
-    const thisYearHtml = q.isThisYear
-      ? '<span class="tag tag-this-year">السنة دي</span>'
-      : '';
-    const trapHtml = q.trapType
-      ? '<span class="tag tag-muted">فخ: ' + esc(DATA.TRAP_LABELS[q.trapType]) + '</span>'
-      : '';
-    const extraMetaHtml = opts.extraMetaHtml || '';
-
-    const optionsHtml = q.options
-      .map(function (opt, idx) {
-        const isSelected = selectedIndex === idx;
-        const isCorrectOption = idx === q.correctIndex;
-
-        let cls = 'option-btn';
-        let markHtml = '';
-        if (reveal && isAnswered) {
-          if (isCorrectOption) {
-            cls += ' is-correct';
-            markHtml = '<span class="option-mark" aria-label="إجابة صحيحة">✓</span>';
-          } else if (isSelected && !isCorrectOption) {
-            cls += ' is-wrong';
-            markHtml = '<span class="option-mark" aria-label="إجابة خاطئة">✕</span>';
-          } else {
-            cls += ' is-faded';
-          }
-        } else if (!reveal && isSelected) {
-          cls += ' is-selected';
-        }
-
-        const keyLabel = isMcq
-          ? '[' + (idx + 1) + '] ' + DATA.MCQ_LETTERS[idx]
-          : '[' + (idx + 1) + ']';
-        const disabledAttr = reveal && isAnswered ? ' disabled' : '';
-
-        return (
-          '<button type="button" class="' +
-          cls +
-          '" data-option-idx="' +
-          idx +
-          '"' +
-          disabledAttr +
-          '>' +
-          '<span class="option-left">' +
-          '<span class="option-key tabular">' +
-          esc(keyLabel) +
-          '</span>' +
-          '<span class="option-text">' +
-          esc(opt) +
-          '</span>' +
-          '</span>' +
-          markHtml +
-          '</button>'
-        );
-      })
-      .join('');
-
-    const correctionHtml = correctionLine
-      ? '<div class="correction-box"><strong>الصواب: </strong><span>' +
-        esc(correctionLine) +
-        '</span></div>'
-      : '';
-
-    const shortcutKeys = isMcq
-      ? '<span>[1] أ</span><span>[2] ب</span><span>[3] ج</span><span>[4] د</span>'
-      : '<span>[1] صح</span><span>[2] خطأ</span>';
-
-    return (
-      '<div class="container-narrow">' +
-      '<article class="card">' +
-      '<div class="q-meta">' +
-      '<div class="q-meta-tags">' +
-      '<span class="tag">' +
-      esc(unit.shortName) +
-      '</span>' +
-      '<span class="dot-sep">•</span>' +
-      '<span class="muted">' +
-      (isMcq ? 'اختر' : 'صح وخطأ') +
-      '</span>' +
-      '<span class="dot-sep">•</span>' +
-      '<span class="' +
-      sourceClass +
-      '">' +
-      esc(DATA.SOURCE_LABELS[q.source]) +
-      '</span>' +
-      thisYearHtml +
-      trapHtml +
-      extraMetaHtml +
-      '</div>' +
-      '<span class="q-progress tabular">' +
-      (opts.index + 1) +
-      ' / ' +
-      opts.total +
-      '</span>' +
-      '</div>' +
-      '<h2 class="q-stem">' +
-      esc(q.stem) +
-      '</h2>' +
-      '<div class="options-grid' +
-      (isMcq ? '' : ' is-tf') +
-      '">' +
-      optionsHtml +
-      '</div>' +
-      correctionHtml +
-      (opts.footerHtml ? '<div class="q-footer">' + opts.footerHtml + '</div>' : '') +
-      '</article>' +
-      '<div class="shortcut-bar">' +
-      shortcutKeys +
-      '<span>[Space] تخطي / التالي</span>' +
-      '<span>[→ / ⌫] السابق</span>' +
-      '<span>[T] نهاري/ليلي</span>' +
-      '</div>' +
-      '</div>'
-    );
-  }
-
-  // =========================================================
-  // VIEW 1: SMART PRACTICE (التدريب الذكي)
-  // =========================================================
-  function getPracticeList() {
-    if (state.customQuiz) return state.customQuiz.questions;
-    return DATA.ALL_QUESTIONS.filter(function (q) {
-      if (state.practiceUnit !== 'all' && q.unitId !== state.practiceUnit) {
-        return false;
+      var translateBtn = '';
+      if (!isCorrect) {
+        translateBtn =
+          '<button type="button" class="translate-trigger" data-translate-btn="' + q.id + '">' +
+            svgTranslate() +
+            '<span>ترجمة الإجابة الصحيحة (10 ثوانٍ)</span>' +
+            '<kbd class="keycap">R</kbd>' +
+          '</button>' +
+          '<div data-translation-slot="' + q.id + '"></div>';
       }
-      if (state.practiceFilter === 'frequent') return q.source === 'frequent';
-      if (state.practiceFilter === 'traps') return Boolean(q.trapType);
-      if (state.practiceFilter === 'predicted') return q.source === 'predicted';
-      if (state.practiceFilter === 'thisYear') return Boolean(q.isThisYear);
-      return true;
-    });
-  }
 
-  function renderPracticeView() {
-    const list = getPracticeList();
-    if (state.practiceIdx >= list.length) state.practiceIdx = 0;
-    const current = list[state.practiceIdx] || null;
-
-    let topControlHtml = '';
-    if (state.customQuiz) {
-      topControlHtml =
-        '<div class="container-narrow">' +
-        '<div class="banner banner-strong row-between">' +
-        '<strong style="font-size:14px">اختبار مركّز: ' +
-        esc(state.customQuiz.title) +
-        ' (' +
-        list.length +
-        ' سؤال)</strong>' +
-        '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-custom-quiz">عودة للتدريب الشامل</button>' +
-        '</div></div>';
-    } else {
-      const pillsHtml = FILTER_PILLS.map(function (p) {
-        const active = state.practiceFilter === p.id ? ' is-active' : '';
-        return (
-          '<button type="button" class="pill-btn' +
-          active +
-          '" data-practice-filter="' +
-          p.id +
-          '">' +
-          esc(p.label) +
-          '</button>'
-        );
-      }).join('');
-
-      const unitOpts =
-        '<option value="all"' +
-        (state.practiceUnit === 'all' ? ' selected' : '') +
-        '>كل الوحدات (' +
-        DATA.ALL_QUESTIONS.length +
-        ')</option>' +
-        DATA.UNITS.map(function (u) {
-          const sel = state.practiceUnit === u.id ? ' selected' : '';
-          return (
-            '<option value="' +
-            u.id +
-            '"' +
-            sel +
-            '>' +
-            esc(u.shortName) +
-            ' (' +
-            u.weight +
-            '%)</option>'
-          );
-        }).join('');
-
-      topControlHtml =
-        '<div class="container-narrow row-between">' +
-        '<div class="row-wrap">' +
-        pillsHtml +
-        '</div>' +
-        '<select aria-label="تصفية حسب الوحدة" class="select-unit" id="practice-unit-select">' +
-        unitOpts +
-        '</select>' +
+      feedbackHtml =
+        '<div class="feedback-row">' +
+          '<div class="feedback-banner ' + (isCorrect ? 'is-correct' : 'is-wrong') + '">' +
+            '<span>' + bannerTitle + '</span>' +
+            extraFeedbackHtml +
+          '</div>' +
+          translateBtn +
         '</div>';
     }
 
-    let bodyHtml = '';
-    if (!current) {
-      bodyHtml =
-        '<div class="container-narrow"><div class="empty-box muted">لا توجد أسئلة مطابقة لهذا التصفية.</div></div>';
-    } else {
-      const selIdx =
-        state.practiceAnswers[current.id] !== undefined
-          ? state.practiceAnswers[current.id]
-          : null;
+    var removeBtnHtml = showRemoveBtn
+      ? '<button type="button" class="remove-mistake-btn" data-remove-mistake="' + q.id + '">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>' +
+          '<span>إزالة من الأخطاء</span>' +
+        '</button>'
+      : '';
 
-      let answered = 0;
-      let correct = 0;
-      for (let i = 0; i < list.length; i++) {
-        const ans = state.practiceAnswers[list[i].id];
-        if (ans !== undefined) {
-          answered += 1;
-          if (ans === list[i].correctIndex) correct += 1;
-        }
-      }
-
-      const nextCls = selIdx !== null ? 'btn btn-primary' : 'btn';
-      const footerHtml =
-        '<div class="row-wrap">' +
-        '<button type="button" class="btn" data-action="practice-prev"' +
-        (state.practiceIdx === 0 ? ' disabled' : '') +
-        '>السابق</button>' +
-        '<button type="button" class="' +
-        nextCls +
-        '" data-action="practice-next">' +
-        (selIdx !== null ? 'التالي' : 'تخطي') +
-        '</button>' +
+    return (
+      '<article class="q-card" data-question-id="' + q.id + '">' +
+        '<div class="q-progress-track"><div class="q-progress-fill" style="width:' + progressPct + '%"></div></div>' +
+        '<div class="q-meta-row">' +
+          '<div class="q-badges">' + badgesHtml + '</div>' +
+          '<div class="q-counter" dir="ltr"><strong>' + (index + 1) + '</strong> / ' + total + '</div>' +
         '</div>' +
-        '<div class="row-wrap" style="font-size:12.5px">' +
-        (answered > 0
-          ? '<span class="muted tabular">الدقة: ' +
-            correct +
-            '/' +
-            answered +
-            '</span>' +
-            '<button type="button" class="btn-link" data-action="practice-reset">إعادة الجلسة</button>'
-          : '') +
-        '</div>';
 
-      bodyHtml = renderQuestionCardHtml({
-        question: current,
-        index: state.practiceIdx,
-        total: list.length,
-        selectedIndex: selIdx,
-        revealAnswer: true,
-        footerHtml: footerHtml,
+        '<div class="q-english-wrap" dir="ltr">' +
+          '<h2 class="q-stem">' + escapeHtml(q.question) + '</h2>' +
+          '<div class="options-grid ' + (q.type === 'tf' ? 'is-tf' : '') + '">' +
+            optionsHtml +
+          '</div>' +
+        '</div>' +
+
+        feedbackHtml +
+
+        '<div class="q-footer">' +
+          '<div class="q-nav-group">' +
+            '<button type="button" class="nav-btn" data-nav="prev" ' + (canGoPrev ? '' : 'disabled') + '>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>' +
+              '<span>السابق</span>' +
+            '</button>' +
+            '<button type="button" class="nav-btn nav-btn-primary" data-nav="next">' +
+              '<span>' + escapeHtml(nextLabel) + '</span>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>' +
+            '</button>' +
+          '</div>' +
+          removeBtnHtml +
+        '</div>' +
+      '</article>'
+    );
+  }
+
+  /* ---------------------------- TAB 1: Test Bank Engine ---------------------------- */
+  function buildBankQueue() {
+    var filtered = ALL_QUESTIONS.filter(function (q) {
+      if (state.bankFilter === 'all') return true;
+      return q.type === state.bankFilter;
+    });
+    state.bankQueue = state.bankShuffled ? shuffleArray(filtered) : filtered;
+    state.bankIndex = 0;
+  }
+
+  function updateSessionScore() {
+    var ok = 0;
+    var bad = 0;
+    for (var id in state.bankAnswers) {
+      if (Object.prototype.hasOwnProperty.call(state.bankAnswers, id)) {
+        if (state.bankAnswers[id].isCorrect) ok++;
+        else bad++;
+      }
+    }
+    dom.sessionScore.innerHTML =
+      '<span class="score-ok">صح ' + ok + '</span>' +
+      '<span class="score-sep">•</span>' +
+      '<span class="score-bad">خطأ ' + bad + '</span>';
+  }
+
+  function renderBank() {
+    updateSessionScore();
+
+    if (state.bankQueue.length === 0) {
+      dom.bankStage.innerHTML =
+        '<div class="empty-card">' +
+          '<h3 class="empty-title">لا توجد أسئلة</h3>' +
+        '</div>';
+      return;
+    }
+
+    var q = state.bankQueue[state.bankIndex];
+    var ans = state.bankAnswers[q.id] || null;
+    var extraFeedback = '';
+    if (ans && !ans.isCorrect) {
+      extraFeedback = '<span class="feedback-sub">أُضيف تلقائياً إلى «أخطائي»</span>';
+    }
+
+    dom.bankStage.innerHTML = buildQuestionCardHtml({
+      question: q,
+      index: state.bankIndex,
+      total: state.bankQueue.length,
+      answerRecord: ans,
+      context: 'bank',
+      extraFeedbackHtml: extraFeedback,
+      canGoPrev: state.bankIndex > 0,
+      nextLabel: state.bankIndex < state.bankQueue.length - 1 ? 'التالي' : 'البداية من جديد'
+    });
+
+    bindBankCardEvents(q);
+  }
+
+  function bindBankCardEvents(q) {
+    var optBtns = dom.bankStage.querySelectorAll('[data-option-key]');
+    for (var i = 0; i < optBtns.length; i++) {
+      optBtns[i].addEventListener('click', function () {
+        handleBankAnswer(q, this.getAttribute('data-option-key'));
       });
     }
 
-    mainEl.innerHTML = '<section class="stack-md">' + topControlHtml + bodyHtml + '</section>';
-  }
-
-  function handlePracticeSelect(optIdx) {
-    const list = getPracticeList();
-    const current = list[state.practiceIdx];
-    if (!current || state.practiceAnswers[current.id] !== undefined) return;
-    state.practiceAnswers[current.id] = optIdx;
-    if (optIdx !== current.correctIndex) {
-      STORE.recordWrong(current.id);
+    var translateBtn = dom.bankStage.querySelector('[data-translate-btn]');
+    if (translateBtn) {
+      translateBtn.addEventListener('click', function () {
+        triggerTranslation(q, 'bank');
+      });
     }
-    renderTopBar();
-    renderPracticeView();
+
+    var prevBtn = dom.bankStage.querySelector('[data-nav="prev"]');
+    var nextBtn = dom.bankStage.querySelector('[data-nav="next"]');
+    if (prevBtn) prevBtn.addEventListener('click', goBankPrev);
+    if (nextBtn) nextBtn.addEventListener('click', goBankNext);
   }
 
-  function handlePracticeNext() {
-    const list = getPracticeList();
-    if (list.length === 0) return;
-    state.practiceIdx =
-      state.practiceIdx < list.length - 1 ? state.practiceIdx + 1 : 0;
-    renderPracticeView();
-  }
+  function handleBankAnswer(q, selectedKey) {
+    if (state.bankAnswers[q.id]) return;
 
-  function handlePracticePrev() {
-    if (state.practiceIdx > 0) {
-      state.practiceIdx -= 1;
-      renderPracticeView();
+    var isCorrect = selectedKey === q.answer;
+    state.bankAnswers[q.id] = { selected: selectedKey, isCorrect: isCorrect };
+
+    if (!isCorrect) {
+      Store.recordWrong(q.id);
+      updateMistakesBadge();
     }
+
+    renderBank();
   }
 
-  // =========================================================
-  // VIEW 2: 5-YEAR EXAM SIMULATOR (الامتحان المتوقع)
-  // =========================================================
-  function startExam() {
-    if (state.examMode === 'thisYear') {
-      state.examQuestions = EXAM.generateThisYearExam();
-      state.examSecondsLeft = 60 * 60;
+  function goBankNext() {
+    clearTranslationTimer();
+    if (state.bankQueue.length === 0) return;
+    if (state.bankIndex < state.bankQueue.length - 1) {
+      state.bankIndex++;
     } else {
-      state.examQuestions = EXAM.generatePredictedExam(Number(state.examMode));
-      state.examSecondsLeft = 45 * 60;
+      state.bankIndex = 0;
     }
-    state.examAnswers = {};
-    state.examSkipped = {};
-    state.examIdx = 0;
-    state.examNavOpen = false;
-    state.examPhase = 'running';
-    startExamTimer();
-    render();
+    renderBank();
   }
 
-  function finishExam() {
-    stopExamTimer();
-    const qs = state.examQuestions;
-    let correct = 0;
-    const wrongIds = [];
-    for (let i = 0; i < qs.length; i++) {
-      const q = qs[i];
-      if (state.examAnswers[q.id] === q.correctIndex) {
-        correct += 1;
-      } else {
-        wrongIds.push(q.id);
+  function goBankPrev() {
+    clearTranslationTimer();
+    if (state.bankIndex > 0) {
+      state.bankIndex--;
+      renderBank();
+    }
+  }
+
+  /* ---------------------------- TAB 2: Adaptive Mistakes Engine ---------------------------- */
+  function buildMistakeDrillQueue(startQuestionId) {
+    var active = Store.getActiveMistakes();
+    var ids = active.map(function (m) { return m.id; });
+
+    if (startQuestionId) {
+      var idx = ids.indexOf(startQuestionId);
+      if (idx > 0) {
+        ids.splice(idx, 1);
+        ids.unshift(startQuestionId);
       }
     }
-    STORE.recordWrongBatch(wrongIds);
-    const pct = qs.length > 0 ? Math.round((correct / qs.length) * 100) : 0;
-    STORE.addExamHistory({
-      total: qs.length,
-      correct: correct,
-      percentage: pct,
-      timed: state.examTimed,
-    });
-    state.examNavOpen = false;
-    state.examPhase = 'results';
-    render();
+
+    state.drillQueue = ids;
+    state.drillIndex = 0;
+    state.drillCurrentResult = null;
+    state.drillHistory = [];
   }
 
-  function renderExamView() {
-    // PHASE 1: SETUP
-    if (state.examPhase === 'setup') {
-      const thisYearCount = DATA.ALL_QUESTIONS.filter(function (q) {
-        return Boolean(q.isThisYear);
-      }).length;
-      const isThisYearMode = state.examMode === 'thisYear';
-      const timerLabel = isThisYearMode ? 'بمؤقت (60 دقيقة)' : 'بمؤقت (45 دقيقة)';
-      const startBtnLabel = isThisYearMode
-        ? 'ابدأ امتحان أسئلة السنة دي (' + thisYearCount + ' سؤال)'
-        : 'ابدأ الامتحان المتوقع';
+  function renderMistakesStats() {
+    var active = Store.getActiveMistakes();
+    var mastered = Store.getMasteredMistakes();
+    var most = Store.getMostMissed();
+    var mostQ = most ? QUESTION_MAP[most.id] : null;
+    var mostActive = most && !most.mastered;
 
-      const history = STORE.getExamHistory();
-      const lastAttemptHtml =
-        history.length > 0
-          ? '<div class="row-between" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border);font-size:12.5px">' +
-            '<span class="muted">آخر محاولة</span>' +
-            '<strong class="tabular">' +
-            history[0].correct +
-            ' / ' +
-            history[0].total +
-            ' — ' +
-            history[0].percentage +
-            '%</strong></div>'
-          : '';
+    dom.clearMistakesBtn.hidden = (active.length === 0 && mastered.length === 0);
 
-      mainEl.innerHTML =
-        '<section class="container-xs" style="padding:12px 0">' +
-        '<div class="card">' +
-        '<div class="row-between" style="margin-bottom:22px">' +
-        '<h1 class="exam-setup-title">الامتحان المتوقع</h1>' +
-        '<span class="tag">نمط 5 سنوات • 10 وحدات</span>' +
-        '</div>' +
-        '<div style="margin-bottom:18px">' +
-        '<div class="field-label">نموذج الامتحان</div>' +
-        '<div class="two-col">' +
-        '<button type="button" class="choice-tile' +
-        (state.examMode === '50' ? ' is-active' : '') +
-        '" data-exam-mode="50">50 سؤال (نموذج قياسي)</button>' +
-        '<button type="button" class="choice-tile' +
-        (state.examMode === '60' ? ' is-active' : '') +
-        '" data-exam-mode="60">60 سؤال (نموذج شامل)</button>' +
-        '</div>' +
-        '<button type="button" class="choice-tile choice-tile-full' +
-        (isThisYearMode ? ' is-active' : '') +
-        '" data-exam-mode="thisYear">امتحان أسئلة السنة دي (' +
-        thisYearCount +
-        ' سؤال)</button>' +
-        '</div>' +
-        '<div style="margin-bottom:22px">' +
-        '<div class="field-label">نظام الوقت</div>' +
-        '<div class="two-col">' +
-        '<button type="button" class="choice-tile' +
-        (state.examTimed ? ' is-active' : '') +
-        '" data-exam-timed="true">' +
-        timerLabel +
-        '</button>' +
-        '<button type="button" class="choice-tile' +
-        (!state.examTimed ? ' is-active' : '') +
-        '" data-exam-timed="false">بدون مؤقت</button>' +
-        '</div></div>' +
-        '<button type="button" class="btn btn-primary" style="width:100%;min-height:50px;font-size:16px" data-action="exam-start">' +
-        startBtnLabel +
-        '</button>' +
-        lastAttemptHtml +
-        '</div></section>';
-      return;
-    }
+    var mostCardContent = mostQ
+      ? '<span class="stat-label">أكثر سؤال بيتكرر خطؤه</span>' +
+        '<span class="stat-value-sm" dir="ltr">' + (mostQ.type === 'mcq' ? 'MCQ #' : 'T/F #') + mostQ.num + ' — ' + escapeHtml(mostQ.question) + '</span>' +
+        '<span class="stat-meta">تكرر خطؤه ×' + most.wrongCount + (mostActive ? ' • اضغط للتدريب' : ' • تم إتقانه ✓') + '</span>'
+      : '<span class="stat-label">أكثر سؤال بيتكرر خطؤه</span>' +
+        '<span class="stat-value-sm">—</span>' +
+        '<span class="stat-meta" style="color:var(--text-muted)">لا توجد أخطاء مسجلة بعد</span>';
 
-    // PHASE 2: RUNNING
-    if (state.examPhase === 'running') {
-      const qs = state.examQuestions;
-      const current = qs[state.examIdx];
-      if (!current) return;
-
-      const answeredCount = Object.keys(state.examAnswers).length;
-      const progressPct = Math.round(((state.examIdx + 1) / qs.length) * 100);
-      const selIdx =
-        state.examAnswers[current.id] !== undefined
-          ? state.examAnswers[current.id]
-          : null;
-
-      let navDrawerHtml = '';
-      if (state.examNavOpen) {
-        const squares = qs
-          .map(function (q, idx) {
-            const isAns = state.examAnswers[q.id] !== undefined;
-            const isSkip = Boolean(state.examSkipped[q.id]) && !isAns;
-            const isCur = idx === state.examIdx;
-            let cls = 'nav-square tabular';
-            if (isAns) cls += ' is-answered';
-            else if (isSkip) cls += ' is-skipped';
-            if (isCur) cls += ' is-current';
-            return (
-              '<button type="button" class="' +
-              cls +
-              '" data-exam-jump="' +
-              idx +
-              '">' +
-              (idx + 1) +
-              '</button>'
-            );
-          })
-          .join('');
-
-        navDrawerHtml =
-          '<div class="nav-drawer-backdrop" data-action="exam-close-nav"></div>' +
-          '<div class="container-narrow">' +
-          '<div class="nav-drawer-panel">' +
-          '<div class="nav-drawer-handle"></div>' +
-          '<div class="row-between" style="margin-bottom:12px;font-size:12.5px">' +
-          '<strong>خريطة الأسئلة (' +
-          answeredCount +
-          '/' +
-          qs.length +
-          ')</strong>' +
-          '<div class="row-wrap muted" style="gap:10px;font-size:11.5px">' +
-          '<span><span class="legend-dot" style="background:var(--accent)"></span>مُجاب</span>' +
-          '<span><span class="legend-dot" style="border:1.5px dashed var(--wrong-fg);background:var(--wrong-bg)"></span>مُتخطى</span>' +
-          '<span><span class="legend-dot" style="border:1px solid var(--border);background:var(--surface)"></span>لم يُعرض</span>' +
-          '<button type="button" class="btn btn-sm btn-ghost" data-action="exam-close-nav">إغلاق</button>' +
-          '</div></div>' +
-          '<div class="nav-grid">' +
-          squares +
-          '</div></div></div>';
-      }
-
-      const isLast = state.examIdx === qs.length - 1;
-      const nextBtnHtml = isLast
-        ? '<button type="button" class="btn btn-primary" data-action="exam-finish">إنهاء وتسليم الامتحان</button>'
-        : '<button type="button" class="' +
-          (selIdx !== null ? 'btn btn-primary' : 'btn') +
-          '" data-action="exam-next">' +
-          (selIdx !== null ? 'التالي' : 'تخطي') +
-          '</button>';
-
-      const footerHtml =
-        '<div class="row-wrap">' +
-        '<button type="button" class="btn" data-action="exam-prev"' +
-        (state.examIdx === 0 ? ' disabled' : '') +
-        '>السابق</button>' +
-        nextBtnHtml +
-        '</div>' +
-        '<span class="muted" style="font-size:12.5px">' +
-        (selIdx !== null ? '✓ تم حفظ الإجابة' : 'لم تُجب بعد') +
-        '</span>';
-
-      mainEl.innerHTML =
-        '<section class="stack-sm">' +
-        '<div class="exam-sticky-bar">' +
-        '<div class="container-narrow">' +
-        '<div class="banner row-between">' +
-        '<div class="row-wrap" style="gap:10px;font-size:13px">' +
-        '<strong class="tabular">أجبت: ' +
-        answeredCount +
-        ' / ' +
-        qs.length +
-        '</strong>' +
-        (state.examTimed
-          ? '<span id="exam-timer-display" class="timer-pill tabular">' +
-            formatTime(state.examSecondsLeft) +
-            '</span>'
-          : '') +
-        '</div>' +
-        '<div class="row-wrap">' +
-        '<button type="button" class="btn btn-sm' +
-        (state.examNavOpen ? ' btn-primary' : ' btn-ghost') +
-        '" data-action="exam-toggle-nav">خريطة الأسئلة</button>' +
-        '<button type="button" class="btn btn-sm btn-primary" data-action="exam-finish">تسليم</button>' +
-        '</div></div>' +
-        '<div class="progress-track"><div class="progress-fill" style="width:' +
-        progressPct +
-        '%"></div></div>' +
-        '</div></div>' +
-        navDrawerHtml +
-        renderQuestionCardHtml({
-          question: current,
-          index: state.examIdx,
-          total: qs.length,
-          selectedIndex: selIdx,
-          revealAnswer: false,
-          footerHtml: footerHtml,
-        }) +
-        '</section>';
-      return;
-    }
-
-    // PHASE 3: RESULTS DASHBOARD
-    if (state.examPhase === 'results') {
-      const qs = state.examQuestions;
-      let correct = 0;
-      const missed = [];
-      const byUnit = {};
-
-      for (let i = 0; i < qs.length; i++) {
-        const q = qs[i];
-        if (!byUnit[q.unitId]) {
-          byUnit[q.unitId] = { unitId: q.unitId, total: 0, correct: 0 };
-        }
-        byUnit[q.unitId].total += 1;
-        if (state.examAnswers[q.id] === q.correctIndex) {
-          correct += 1;
-          byUnit[q.unitId].correct += 1;
-        } else {
-          missed.push(q);
-        }
-      }
-
-      const pct = qs.length > 0 ? Math.round((correct / qs.length) * 100) : 0;
-      const isReady = pct >= 80;
-
-      const unitRows = Object.keys(byUnit)
-        .map(function (uid) {
-          const u = byUnit[uid];
-          return {
-            unitId: u.unitId,
-            total: u.total,
-            correct: u.correct,
-            accuracy: Math.round((u.correct / u.total) * 100),
-          };
-        })
-        .sort(function (a, b) {
-          return a.accuracy - b.accuracy;
-        });
-
-      const barsHtml = unitRows
-        .map(function (row) {
-          return (
-            '<div style="display:flex;flex-direction:column;gap:5px">' +
-            '<div class="row-between" style="font-size:14px">' +
-            '<span style="font-weight:600">' +
-            esc(DATA.UNIT_MAP[row.unitId].name) +
-            '</span>' +
-            '<span class="muted tabular" style="font-size:12.5px;font-weight:600">' +
-            row.correct +
-            '/' +
-            row.total +
-            ' (' +
-            row.accuracy +
-            '%)</span>' +
-            '</div>' +
-            '<div class="acc-track"><div class="acc-fill" style="width:' +
-            row.accuracy +
-            '%"></div></div>' +
-            '</div>'
-          );
-        })
-        .join('');
-
-      const actionsHtml =
-        (missed.length > 0
-          ? '<button type="button" class="btn btn-primary" style="flex:1;min-height:48px" data-action="exam-review-mistakes">راجع أخطاء هذا الامتحان (' +
-            missed.length +
-            ')</button>'
-          : '') +
-        '<button type="button" class="btn' +
-        (missed.length === 0 ? ' btn-primary' : '') +
-        '" style="flex:1;min-height:48px;border-color:var(--border-strong);font-weight:700" data-action="exam-start">امتحان متوقع جديد</button>';
-
-      mainEl.innerHTML =
-        '<section class="container-narrow">' +
-        '<div class="card">' +
-        '<div class="row-between" style="padding-bottom:20px;border-bottom:1px solid var(--border)">' +
-        '<div>' +
-        '<div class="muted" style="font-size:12.5px">' +
-        (state.examMode === 'thisYear'
-          ? 'نتيجة امتحان أسئلة السنة دي'
-          : 'نتيجة الامتحان المتوقع') +
-        '</div>' +
-        '<div class="score-big tabular">' +
-        correct +
-        ' / ' +
-        qs.length +
-        ' — ' +
-        pct +
-        '%</div>' +
-        '</div>' +
-        '<div class="readiness-badge' +
-        (isReady ? ' is-ready' : '') +
-        '">' +
-        (isReady ? '✓ جاهز للامتحان' : 'تحتاج مراجعة مركزة') +
-        '</div></div>' +
-        '<div style="margin-top:20px">' +
-        '<div class="row-between muted" style="font-size:12.5px;font-weight:600;margin-bottom:12px">' +
-        '<span>الأداء حسب الوحدة (من الأضعف إلى الأقوى)</span><span>الدقة</span></div>' +
-        '<div class="stack-sm">' +
-        barsHtml +
-        '</div></div>' +
-        '<div class="row-wrap" style="margin-top:24px;padding-top:18px;border-top:1px solid var(--border);gap:10px">' +
-        actionsHtml +
-        '</div></div></section>';
-    }
-  }
-
-  function handleExamSelect(optIdx) {
-    const q = state.examQuestions[state.examIdx];
-    if (!q) return;
-    state.examAnswers[q.id] = optIdx;
-    delete state.examSkipped[q.id];
-    renderExamView();
-  }
-
-  function handleExamNext() {
-    const q = state.examQuestions[state.examIdx];
-    if (!q) return;
-    if (state.examAnswers[q.id] === undefined) {
-      state.examSkipped[q.id] = true;
-    }
-    if (state.examIdx < state.examQuestions.length - 1) {
-      state.examIdx += 1;
-      renderExamView();
-    }
-  }
-
-  function handleExamPrev() {
-    if (state.examIdx > 0) {
-      state.examIdx -= 1;
-      renderExamView();
-    }
-  }
-
-  // =========================================================
-  // VIEW 3: TRUE INTERACTIVE VISUAL MIND MAPS (الخرائط الذهنية)
-  // =========================================================
-  function getActiveMap() {
-    for (let i = 0; i < DATA.MIND_MAPS.length; i++) {
-      if (DATA.MIND_MAPS[i].id === state.activeMapId) return DATA.MIND_MAPS[i];
-    }
-    return DATA.MIND_MAPS[0];
-  }
-
-  function collectExpandableIds(node) {
-    const ids = [];
-    if (node.children && node.children.length > 0) {
-      ids.push(node.nodeId);
-      for (let i = 0; i < node.children.length; i++) {
-        ids.push.apply(ids, collectExpandableIds(node.children[i]));
-      }
-    }
-    return ids;
-  }
-
-  function showMindMapToast(msg) {
-    state.mmToast = msg;
-    const toastEl = document.getElementById('mm-toast');
-    if (toastEl) {
-      toastEl.textContent = msg;
-      toastEl.style.display = 'block';
-    }
-    if (state.mmToastTimerId !== null) window.clearTimeout(state.mmToastTimerId);
-    state.mmToastTimerId = window.setTimeout(function () {
-      state.mmToast = null;
-      const el = document.getElementById('mm-toast');
-      if (el) el.style.display = 'none';
-    }, 2400);
-  }
-
-  function buildMindMapViewportHtml(allExpanded, isFullscreen) {
-    return (
-      '<div class="mm-viewport" id="mm-viewport">' +
-      '<div class="mm-hint-badge">اسحب للتنقل • قرّب بإصبعين • اضغط الفرع للتوسيع</div>' +
-      '<div class="mm-toast" id="mm-toast" style="display:' +
-      (state.mmToast ? 'block' : 'none') +
-      '">' +
-      esc(state.mmToast || '') +
+    dom.mistakesStats.innerHTML =
+      '<div class="stat-card">' +
+        '<span class="stat-label">أخطاء نشطة</span>' +
+        '<span class="stat-value is-crimson">' + active.length + '</span>' +
       '</div>' +
-      '<div class="mm-world" id="mm-world"></div>' +
-      '<div class="mm-controls" role="toolbar" aria-label="أدوات الخريطة الذهنية">' +
-      '<button type="button" class="mm-ctrl-btn" data-action="mm-zoom-in" title="تكبير" aria-label="تكبير">+</button>' +
-      '<button type="button" class="mm-ctrl-btn" data-action="mm-zoom-out" title="تصغير" aria-label="تصغير">−</button>' +
-      '<button type="button" class="mm-ctrl-btn" data-action="mm-fit">ملاءمة</button>' +
-      '<span class="mm-ctrl-sep"></span>' +
-      '<button type="button" class="mm-ctrl-btn" data-action="mm-toggle-all">' +
-      (allExpanded ? 'طي الكل' : 'توسيع الكل') +
-      '</button>' +
-      '<span class="mm-ctrl-sep"></span>' +
-      '<button type="button" class="mm-ctrl-btn" data-action="mm-fullscreen">' +
-      (isFullscreen ? 'إغلاق الملء' : 'ملء الشاشة') +
-      '</button>' +
-      '<button type="button" class="mm-ctrl-btn is-accent" data-action="mm-save-png">حفظ كصورة</button>' +
-      '</div></div>'
-    );
+      '<div class="stat-card">' +
+        '<span class="stat-label">تم إتقانها</span>' +
+        '<span class="stat-value is-success">' + mastered.length + '</span>' +
+      '</div>' +
+      '<button type="button" class="stat-card" id="most-missed-btn" ' + (mostActive ? '' : 'disabled') + '>' +
+        mostCardContent +
+      '</button>';
+
+    var mostBtn = document.getElementById('most-missed-btn');
+    if (mostBtn && mostActive && mostQ) {
+      mostBtn.addEventListener('click', function () {
+        jumpToMistakeDrill(mostQ.id);
+      });
+    }
   }
 
-  function mountMindMapCanvas(shouldFit) {
-    destroyMindMapController();
-    const viewportEl = document.getElementById('mm-viewport');
-    const worldEl = document.getElementById('mm-world');
-    if (!viewportEl || !worldEl) return;
+  function renderMistakes() {
+    updateMistakesBadge();
+    renderMistakesStats();
 
-    const map = getActiveMap();
-    state.mmController = MINDMAP.createController({
-      viewportEl: viewportEl,
-      worldEl: worldEl,
-      onToggleNode: function (nodeId) {
-        state.expandedNodes[nodeId] = !state.expandedNodes[nodeId];
-        renderMindMapsView(true);
-      },
-    });
-    state.mmController.renderTree(map, state.expandedNodes, shouldFit !== false);
+    dom.modeDrillBtn.classList.toggle('is-active', state.mistakesMode === 'drill');
+    dom.modeListBtn.classList.toggle('is-active', state.mistakesMode === 'list');
+
+    if (state.mistakesMode === 'list') {
+      renderMistakesList();
+    } else {
+      renderMistakesDrill();
+    }
   }
 
-  function renderMindMapsView(shouldFit) {
-    const map = getActiveMap();
-    const expandableIds = collectExpandableIds(map.root);
-    const allExpanded = expandableIds.every(function (id) {
-      return Boolean(state.expandedNodes[id]);
+  function renderMistakesDrill() {
+    var active = Store.getActiveMistakes();
+
+    // If no current result and queue empty/exhausted, rebuild or show celebratory empty state
+    if (!state.drillCurrentResult && (state.drillQueue.length === 0 || state.drillIndex >= state.drillQueue.length)) {
+      if (active.length === 0) {
+        var masteredCount = Store.getMasteredMistakes().length;
+        dom.mistakesStage.innerHTML =
+          '<div class="empty-card">' +
+            '<div class="empty-icon">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>' +
+            '</div>' +
+            '<h3 class="empty-title">' + (masteredCount > 0 ? 'ممتاز! أتقنت جميع أخطائك ✓' : 'سجل أخطائك نظيف تماماً') + '</h3>' +
+            '<p class="empty-desc">' +
+              (masteredCount > 0
+                ? 'نجحت في إتقان ' + masteredCount + ' سؤال بقاعدة الإجابتين المتتاليتين الصحيحتين (2/2). استمر في المراجعة السريعة من بنك الأسئلة.'
+                : 'أي سؤال تجاوبه خطأ في بنك الأسئلة سيظهر هنا تلقائياً مرتباً من الأكثر خطأً، ومع قاعدة الإتقان مرتين متتاليتين.') +
+            '</p>' +
+            '<button type="button" class="nav-btn nav-btn-primary" id="go-bank-from-empty">الانتقال إلى بنك الأسئلة</button>' +
+          '</div>';
+        var goBtn = document.getElementById('go-bank-from-empty');
+        if (goBtn) {
+          goBtn.addEventListener('click', function () {
+            switchTab('bank');
+          });
+        }
+        return;
+      }
+
+      buildMistakeDrillQueue();
+    }
+
+    var qid = state.drillQueue[state.drillIndex];
+    var q = QUESTION_MAP[qid];
+    if (!q) {
+      buildMistakeDrillQueue();
+      if (state.drillQueue.length === 0) {
+        renderMistakesDrill();
+        return;
+      }
+      qid = state.drillQueue[state.drillIndex];
+      q = QUESTION_MAP[qid];
+    }
+
+    var meta = Store.getMistake(qid) || { id: qid, wrongCount: 1, streak: 0, mastered: false };
+    var res = state.drillCurrentResult;
+    var extraFeedback = '';
+
+    if (res) {
+      if (res.isCorrect) {
+        if (res.justMastered) {
+          extraFeedback = '<span class="feedback-sub">إتقان: 2/2 ✓ تم الحفظ والخروج من الأخطاء</span>';
+        } else {
+          extraFeedback = '<span class="feedback-sub">إتقان: ' + res.streakAfter + '/2 — إجابة صحيحة أخرى لإتقانه</span>';
+        }
+      } else {
+        extraFeedback = '<span class="feedback-sub">أُعيد السؤال تلقائياً خلال ' + res.requeuedIn + ' أسئلة لتثبيت الإجابة</span>';
+      }
+    }
+
+    var hasMore = state.drillIndex < state.drillQueue.length - 1 || Store.getActiveMistakes().length > 0;
+
+    dom.mistakesStage.innerHTML = buildQuestionCardHtml({
+      question: q,
+      index: state.drillIndex,
+      total: state.drillQueue.length,
+      answerRecord: res,
+      context: 'mistakes',
+      mistakeMeta: meta,
+      displayStreak: res ? res.streakAfter : meta.streak,
+      extraFeedbackHtml: extraFeedback,
+      showRemoveBtn: !meta.mastered,
+      canGoPrev: state.drillHistory.length > 0,
+      nextLabel: hasMore ? 'التالي' : 'إنهاء الجولة'
     });
 
-    const selectorHtml = DATA.MIND_MAPS.map(function (m, idx) {
-      const cls = m.id === map.id ? 'pill-btn is-active' : 'pill-btn';
+    bindMistakeCardEvents(q);
+  }
+
+  function bindMistakeCardEvents(q) {
+    var optBtns = dom.mistakesStage.querySelectorAll('[data-option-key]');
+    for (var i = 0; i < optBtns.length; i++) {
+      optBtns[i].addEventListener('click', function () {
+        handleMistakeAnswer(q, this.getAttribute('data-option-key'));
+      });
+    }
+
+    var translateBtn = dom.mistakesStage.querySelector('[data-translate-btn]');
+    if (translateBtn) {
+      translateBtn.addEventListener('click', function () {
+        triggerTranslation(q, 'mistakes');
+      });
+    }
+
+    var removeBtn = dom.mistakesStage.querySelector('[data-remove-mistake]');
+    if (removeBtn) {
+      removeBtn.addEventListener('click', function () {
+        removeMistakeAndAdvance(q.id);
+      });
+    }
+
+    var prevBtn = dom.mistakesStage.querySelector('[data-nav="prev"]');
+    var nextBtn = dom.mistakesStage.querySelector('[data-nav="next"]');
+    if (prevBtn) prevBtn.addEventListener('click', goMistakePrev);
+    if (nextBtn) nextBtn.addEventListener('click', goMistakeNext);
+  }
+
+  function handleMistakeAnswer(q, selectedKey) {
+    if (state.drillCurrentResult) return;
+
+    var isCorrect = selectedKey === q.answer;
+    var result;
+
+    if (!isCorrect) {
+      Store.recordWrong(q.id);
+
+      // In-Session Re-Queue Loop: re-insert 2–3 slots ahead in current session
+      var remaining = state.drillQueue.length - 1 - state.drillIndex;
+      var insertAt;
+      var slotsAhead;
+      if (remaining >= 2) {
+        insertAt = Math.min(state.drillIndex + 3, state.drillQueue.length);
+        slotsAhead = insertAt - state.drillIndex;
+      } else {
+        insertAt = state.drillQueue.length;
+        slotsAhead = Math.max(1, remaining + 1);
+      }
+      state.drillQueue.splice(insertAt, 0, q.id);
+
+      result = {
+        selected: selectedKey,
+        isCorrect: false,
+        streakAfter: 0,
+        justMastered: false,
+        requeuedIn: slotsAhead
+      };
+    } else {
+      var outcome = Store.recordCorrectInMistakes(q.id);
+      var streakAfter = outcome.record ? outcome.record.streak : 2;
+
+      if (outcome.justMastered) {
+        // Purge all future copies of this mastered question from current drill queue
+        var head = state.drillQueue.slice(0, state.drillIndex + 1);
+        var tail = state.drillQueue.slice(state.drillIndex + 1).filter(function (id) {
+          return id !== q.id;
+        });
+        state.drillQueue = head.concat(tail);
+      } else {
+        // Ensure question appears again later in session to complete 2/2 streak
+        var alreadyLater = state.drillQueue.slice(state.drillIndex + 1).indexOf(q.id) !== -1;
+        if (!alreadyLater) {
+          var pos = Math.min(state.drillIndex + 3, state.drillQueue.length);
+          state.drillQueue.splice(pos, 0, q.id);
+        }
+      }
+
+      result = {
+        selected: selectedKey,
+        isCorrect: true,
+        streakAfter: streakAfter,
+        justMastered: outcome.justMastered,
+        requeuedIn: 0
+      };
+    }
+
+    state.drillCurrentResult = result;
+    renderMistakes();
+  }
+
+  function goMistakeNext() {
+    clearTranslationTimer();
+    if (state.drillQueue.length === 0) {
+      renderMistakes();
+      return;
+    }
+
+    // Save current step to history for Backspace/ArrowLeft review
+    state.drillHistory.push({
+      index: state.drillIndex,
+      qid: state.drillQueue[state.drillIndex],
+      result: state.drillCurrentResult
+    });
+
+    state.drillIndex++;
+    state.drillCurrentResult = null;
+
+    if (state.drillIndex >= state.drillQueue.length) {
+      var active = Store.getActiveMistakes();
+      if (active.length > 0) {
+        buildMistakeDrillQueue();
+      }
+    }
+
+    renderMistakes();
+  }
+
+  function goMistakePrev() {
+    clearTranslationTimer();
+    if (state.drillHistory.length === 0) return;
+
+    var prev = state.drillHistory.pop();
+    state.drillIndex = prev.index;
+    if (state.drillQueue[state.drillIndex] !== prev.qid) {
+      state.drillQueue.splice(state.drillIndex, 0, prev.qid);
+    }
+    state.drillCurrentResult = prev.result;
+    renderMistakes();
+  }
+
+  function removeMistakeAndAdvance(qid) {
+    clearTranslationTimer();
+    Store.removeMistake(qid);
+
+    state.drillQueue = state.drillQueue.filter(function (id) {
+      return id !== qid;
+    });
+    state.drillHistory = state.drillHistory.filter(function (item) {
+      return item.qid !== qid;
+    });
+    state.drillCurrentResult = null;
+
+    if (state.drillIndex >= state.drillQueue.length) {
+      state.drillIndex = Math.max(0, state.drillQueue.length - 1);
+    }
+
+    renderMistakes();
+  }
+
+  function jumpToMistakeDrill(qid) {
+    clearTranslationTimer();
+    state.mistakesMode = 'drill';
+    buildMistakeDrillQueue(qid);
+    renderMistakes();
+  }
+
+  function renderMistakesList() {
+    var active = Store.getActiveMistakes();
+
+    if (active.length === 0) {
+      dom.mistakesStage.innerHTML =
+        '<div class="empty-card">' +
+          '<div class="empty-icon">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>' +
+          '</div>' +
+          '<h3 class="empty-title">لا توجد أخطاء نشطة حالياً</h3>' +
+          '<p class="empty-desc">كل سؤال تجاوبه خطأ سيُحفظ هنا مع عدد مرات الخطأ والإجابة الصحيحة وترجمتها للمراجعة السريعة.</p>' +
+        '</div>';
+      return;
+    }
+
+    var rowsHtml = active.map(function (rec) {
+      var q = QUESTION_MAP[rec.id];
+      if (!q) return '';
+      var sourceCode = (q.type === 'mcq' ? 'MCQ #' : 'T/F #') + q.num;
+      var streak = rec.streak || 0;
+
       return (
-        '<button type="button" class="' +
-        cls +
-        '" data-map-id="' +
-        m.id +
-        '">' +
-        (idx + 1) +
-        '. ' +
-        esc(m.title) +
-        '</button>'
+        '<article class="mistake-row">' +
+          '<div class="mistake-row-head">' +
+            '<div class="q-badges">' +
+              '<span class="badge badge-source" dir="ltr">' + sourceCode + '</span>' +
+              '<span class="badge badge-wrong">أخطأت ×' + rec.wrongCount + '</span>' +
+              '<span class="badge badge-mastery ' + (streak === 0 ? 'is-zero' : '') + '">إتقان: ' + streak + '/2</span>' +
+            '</div>' +
+            '<div class="mistake-row-actions">' +
+              '<button type="button" class="mini-btn mini-btn-primary" data-drill-jump="' + q.id + '">تدرّب الآن</button>' +
+              '<button type="button" class="mini-btn mini-btn-danger" data-list-remove="' + q.id + '">إزالة</button>' +
+            '</div>' +
+          '</div>' +
+          '<p class="mistake-row-q" dir="ltr">' + escapeHtml(q.question) + '</p>' +
+          '<div class="mistake-row-ans" dir="ltr">' + svgCheck() + '<span>' + escapeHtml(formatCorrectLabel(q)) + '</span></div>' +
+          '<p class="mistake-row-ar">' + escapeHtml(q.arTranslation) + '</p>' +
+        '</article>'
       );
     }).join('');
 
-    if (state.mmFullscreen) {
-      setModalOpen(true);
-      mainEl.innerHTML =
-        '<section class="stack-md"><div class="mm-selector-strip">' +
-        selectorHtml +
-        '</div></section>';
+    dom.mistakesStage.innerHTML = '<div class="mistake-list">' + rowsHtml + '</div>';
 
-      modalRootEl.innerHTML =
-        '<div class="mm-fullscreen-modal" role="dialog" aria-modal="true" aria-label="' +
-        esc(map.title) +
-        '">' +
-        '<div class="mm-fullscreen-bar">' +
-        '<div>' +
-        '<strong style="font-size:15px">' +
-        esc(map.title) +
-        '</strong>' +
-        '<span class="muted" style="font-size:11.5px;margin-right:8px">' +
-        esc(map.subtitle) +
-        '</span></div>' +
-        '<div class="row-wrap">' +
-        '<button type="button" class="btn btn-sm btn-primary" data-action="mm-quiz">اختبرني فيها</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" data-action="mm-fullscreen">✕ إغلاق</button>' +
-        '</div></div>' +
-        buildMindMapViewportHtml(allExpanded, true) +
-        '</div>';
+    var jumpBtns = dom.mistakesStage.querySelectorAll('[data-drill-jump]');
+    for (var i = 0; i < jumpBtns.length; i++) {
+      jumpBtns[i].addEventListener('click', function () {
+        jumpToMistakeDrill(this.getAttribute('data-drill-jump'));
+      });
+    }
+
+    var rmBtns = dom.mistakesStage.querySelectorAll('[data-list-remove]');
+    for (var j = 0; j < rmBtns.length; j++) {
+      rmBtns[j].addEventListener('click', function () {
+        Store.removeMistake(this.getAttribute('data-list-remove'));
+        buildMistakeDrillQueue();
+        renderMistakes();
+      });
+    }
+  }
+
+  /* ---------------------------- Navigation & Tabs ---------------------------- */
+  function switchTab(tab) {
+    if (tab !== 'bank' && tab !== 'mistakes') return;
+    clearTranslationTimer();
+    state.activeTab = tab;
+
+    var isBank = tab === 'bank';
+    dom.tabBtnBank.classList.toggle('is-active', isBank);
+    dom.tabBtnBank.setAttribute('aria-selected', String(isBank));
+    dom.panelBank.hidden = !isBank;
+
+    dom.tabBtnMistakes.classList.toggle('is-active', !isBank);
+    dom.tabBtnMistakes.setAttribute('aria-selected', String(!isBank));
+    dom.panelMistakes.hidden = isBank;
+
+    if (isBank) {
+      renderBank();
     } else {
-      setModalOpen(false);
-      modalRootEl.innerHTML = '';
-
-      mainEl.innerHTML =
-        '<section class="stack-md">' +
-        '<div class="mm-selector-strip">' +
-        selectorHtml +
-        '</div>' +
-        '<div class="mm-card">' +
-        '<div class="mm-header">' +
-        '<div>' +
-        '<h2 class="mm-title">' +
-        esc(map.title) +
-        '</h2>' +
-        '<p class="mm-sub">' +
-        esc(map.subtitle) +
-        '</p>' +
-        '</div>' +
-        '<button type="button" class="btn btn-sm btn-primary" data-action="mm-quiz">اختبرني في هذه الخريطة</button>' +
-        '</div>' +
-        buildMindMapViewportHtml(allExpanded, false) +
-        '</div></section>';
+      buildMistakeDrillQueue();
+      renderMistakes();
     }
-
-    requestAnimationFrame(function () {
-      mountMindMapCanvas(shouldFit !== false);
-    });
   }
 
-  // =========================================================
-  // VIEW 4: MISTAKE MASTERY TRACKER (أخطائي)
-  // =========================================================
-  function getActiveMistakeItems() {
-    const mistakes = STORE.getMistakes();
-    const list = [];
-    const keys = Object.keys(mistakes);
-    for (let i = 0; i < keys.length; i++) {
-      const rec = mistakes[keys[i]];
-      const q = DATA.QUESTION_BY_ID[rec.questionId];
-      if (q) list.push({ record: rec, question: q });
-    }
-    list.sort(function (a, b) {
-      return b.record.lastMissedAt - a.record.lastMissedAt;
-    });
-    return list;
-  }
+  /* ---------------------------- Global Keyboard Controller ---------------------------- */
+  function handleKeydown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-  function renderMistakesView() {
-    if (state.mistakeDrillQueue && state.mistakeDrillQueue.length > 0) {
-      const q = state.mistakeDrillQueue[state.mistakeDrillIdx];
-      if (!q) {
-        state.mistakeDrillQueue = null;
-        renderMistakesView();
-        return;
-      }
-      const mistakes = STORE.getMistakes();
-      const rec = mistakes[q.id];
-      const streak = rec ? rec.consecutiveCorrect : 2;
-      const isLast = state.mistakeDrillIdx === state.mistakeDrillQueue.length - 1;
-      const nextLabel = isLast
-        ? 'إنهاء'
-        : state.mistakeSelected !== null
-        ? 'التالي'
-        : 'تخطي';
-
-      const footerHtml =
-        '<div class="row-wrap">' +
-        '<button type="button" class="btn" data-action="mistake-prev"' +
-        (state.mistakeDrillIdx === 0 ? ' disabled' : '') +
-        '>السابق</button>' +
-        '<button type="button" class="' +
-        (state.mistakeSelected !== null ? 'btn btn-primary' : 'btn') +
-        '" data-action="mistake-next">' +
-        nextLabel +
-        '</button>' +
-        '</div>' +
-        '<button type="button" class="btn btn-sm btn-ghost" data-action="mistake-dismiss-current">تخطي / تم الفهم</button>';
-
-      const statusHtml = state.mistakeStatusNote
-        ? '<div class="container-narrow"><div class="status-note">' +
-          esc(state.mistakeStatusNote) +
-          '</div></div>'
-        : '';
-
-      mainEl.innerHTML =
-        '<section class="stack-sm">' +
-        '<div class="container-narrow">' +
-        '<div class="banner row-between">' +
-        '<strong style="font-size:13px">جلسة تصفية الأخطاء (الإتقان بعد إجابتين صحيحتين متتاليتين)</strong>' +
-        '<button type="button" class="btn btn-sm btn-ghost" data-action="mistake-exit-drill">إنهاء الجلسة</button>' +
-        '</div></div>' +
-        renderQuestionCardHtml({
-          question: q,
-          index: state.mistakeDrillIdx,
-          total: state.mistakeDrillQueue.length,
-          selectedIndex: state.mistakeSelected,
-          revealAnswer: true,
-          extraMetaHtml:
-            '<span class="tag tag-strong tabular">إتقان ' +
-            Math.min(streak, 2) +
-            '/2</span>',
-          footerHtml: footerHtml,
-        }) +
-        statusHtml +
-        '</section>';
+    var tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) {
       return;
     }
 
-    const items = getActiveMistakeItems();
-    const unitCounts = {};
-    let topUnit = null;
-    let maxCount = 0;
-    for (let i = 0; i < items.length; i++) {
-      const uid = items[i].question.unitId;
-      unitCounts[uid] = (unitCounts[uid] || 0) + 1;
-      if (unitCounts[uid] > maxCount) {
-        maxCount = unitCounts[uid];
-        topUnit = uid;
-      }
-    }
-
-    const mostMissedHtml = topUnit
-      ? '<div class="stat-divider">' +
-        '<div class="muted" style="font-size:12px">أكثر وحدة أخطاءً</div>' +
-        '<div style="font-size:16px;font-weight:700">' +
-        esc(DATA.UNIT_MAP[topUnit].shortName) +
-        ' <span class="muted tabular" style="font-size:12px;font-weight:400">(' +
-        maxCount +
-        ')</span></div></div>'
-      : '';
-
-    let controlsHtml = '';
-    if (items.length > 0) {
-      controlsHtml +=
-        '<button type="button" class="btn btn-primary" data-action="mistake-start-drill">ابدأ جلسة تصفية الأخطاء</button>';
-      if (!state.confirmClearMistakes) {
-        controlsHtml +=
-          '<button type="button" class="btn btn-sm muted" data-action="mistake-ask-clear">مسح السجل</button>';
-      } else {
-        controlsHtml +=
-          '<button type="button" class="btn btn-sm btn-primary" data-action="mistake-confirm-clear">تأكيد المسح</button>' +
-          '<button type="button" class="btn btn-sm" data-action="mistake-cancel-clear">إلغاء</button>';
-      }
-    }
-
-    const listHtml =
-      items.length === 0
-        ? '<div class="empty-box">' +
-          '<div style="font-size:16px;font-weight:700">لا توجد أخطاء نشطة حاليًا</div>' +
-          '<p class="muted" style="font-size:13px;margin:6px 0 0">أي سؤال تخطئ فيه في التدريب الذكي أو الامتحان المتوقع يُحفظ هنا تلقائيًا حتى تتقنه مرتين متتاليتين.</p>' +
-          '</div>'
-        : '<div class="stack-sm">' +
-          items
-            .map(function (it) {
-              return (
-                '<div class="mistake-row">' +
-                '<div style="display:flex;flex-direction:column;gap:5px">' +
-                '<div class="row-wrap" style="font-size:12px">' +
-                '<span class="tag">' +
-                esc(DATA.UNIT_MAP[it.question.unitId].shortName) +
-                '</span>' +
-                '<span class="muted tabular">إتقان: ' +
-                it.record.consecutiveCorrect +
-                '/2</span>' +
-                (it.record.wrongCount > 1
-                  ? '<span class="muted tabular">• أخطأت ×' +
-                    it.record.wrongCount +
-                    '</span>'
-                  : '') +
-                '</div>' +
-                '<div style="font-size:14.5px;font-weight:500;line-height:1.75">' +
-                esc(it.question.stem) +
-                '</div></div>' +
-                '<button type="button" class="btn btn-sm muted" style="flex-shrink:0" data-dismiss-mistake="' +
-                it.question.id +
-                '">تم الفهم</button>' +
-                '</div>'
-              );
-            })
-            .join('') +
-          '</div>';
-
-    mainEl.innerHTML =
-      '<section class="container-narrow stack-md">' +
-      '<div class="card">' +
-      '<div class="row-between">' +
-      '<div class="row-wrap" style="gap:20px">' +
-      '<div>' +
-      '<div class="muted" style="font-size:12px">الأخطاء النشطة</div>' +
-      '<div class="tabular" style="font-size:26px;font-weight:700;color:var(--accent)">' +
-      items.length +
-      '</div></div>' +
-      mostMissedHtml +
-      '</div>' +
-      '<div class="row-wrap">' +
-      controlsHtml +
-      '</div></div></div>' +
-      listHtml +
-      '</section>';
-  }
-
-  function handleMistakeSelect(optIdx) {
-    if (!state.mistakeDrillQueue || state.mistakeSelected !== null) return;
-    const q = state.mistakeDrillQueue[state.mistakeDrillIdx];
-    if (!q) return;
-    state.mistakeSelected = optIdx;
-    if (optIdx === q.correctIndex) {
-      const outcome = STORE.recordMistakeCorrect(q.id);
-      state.mistakeStatusNote =
-        outcome === 'mastered'
-          ? '✓ إتقان كامل (2/2) — أُزيل من الأخطاء النشطة'
-          : '✓ إجابة صحيحة (1/2) — أجب صحيحًا مرة أخرى لإزالته';
-    } else {
-      STORE.recordWrong(q.id);
-      state.mistakeStatusNote = '✕ أُعيد ضبط العداد إلى 0/2 للمراجعة مجددًا';
-    }
-    renderTopBar();
-    renderMistakesView();
-  }
-
-  function handleMistakeNext() {
-    if (!state.mistakeDrillQueue) return;
-    if (state.mistakeDrillIdx < state.mistakeDrillQueue.length - 1) {
-      state.mistakeDrillIdx += 1;
-      state.mistakeSelected = null;
-      state.mistakeStatusNote = null;
-    } else {
-      state.mistakeDrillQueue = null;
-      state.mistakeDrillIdx = 0;
-      state.mistakeSelected = null;
-      state.mistakeStatusNote = null;
-    }
-    renderMistakesView();
-  }
-
-  function handleMistakePrev() {
-    if (!state.mistakeDrillQueue || state.mistakeDrillIdx <= 0) return;
-    state.mistakeDrillIdx -= 1;
-    state.mistakeSelected = null;
-    state.mistakeStatusNote = null;
-    renderMistakesView();
-  }
-
-  // =========================================================
-  // MASTER RENDER
-  // =========================================================
-  function render() {
-    if (state.activeTab !== 'mindmaps') {
-      destroyMindMapController();
-      if (state.mmFullscreen) {
-        state.mmFullscreen = false;
-        setModalOpen(false);
-        modalRootEl.innerHTML = '';
-      }
-    }
-    renderTopBar();
-    if (state.activeTab === 'practice') renderPracticeView();
-    else if (state.activeTab === 'exam') renderExamView();
-    else if (state.activeTab === 'mindmaps') renderMindMapsView(true);
-    else if (state.activeTab === 'mistakes') renderMistakesView();
-  }
-
-  // =========================================================
-  // SHARED ACTION DISPATCHER (WORKS IN MAIN & FULLSCREEN MODAL)
-  // =========================================================
-  function handleUiClick(e) {
-    // Backdrop click closes mobile exam drawer
-    if (e.target && e.target.getAttribute('data-action') === 'exam-close-nav') {
-      state.examNavOpen = false;
-      renderExamView();
-      return;
-    }
-
-    const target = e.target.closest('button');
-    if (!target) return;
-
-    if (target.hasAttribute('data-option-idx')) {
-      const idx = Number(target.getAttribute('data-option-idx'));
-      if (state.activeTab === 'practice') handlePracticeSelect(idx);
-      else if (state.activeTab === 'exam' && state.examPhase === 'running')
-        handleExamSelect(idx);
-      else if (state.activeTab === 'mistakes' && state.mistakeDrillQueue)
-        handleMistakeSelect(idx);
-      return;
-    }
-
-    if (target.hasAttribute('data-practice-filter')) {
-      state.practiceFilter = target.getAttribute('data-practice-filter');
-      state.practiceIdx = 0;
-      renderPracticeView();
-      return;
-    }
-
-    if (target.hasAttribute('data-exam-mode')) {
-      state.examMode = target.getAttribute('data-exam-mode');
-      renderExamView();
-      return;
-    }
-    if (target.hasAttribute('data-exam-timed')) {
-      state.examTimed = target.getAttribute('data-exam-timed') === 'true';
-      renderExamView();
-      return;
-    }
-    if (target.hasAttribute('data-exam-jump')) {
-      state.examIdx = Number(target.getAttribute('data-exam-jump'));
-      state.examNavOpen = false;
-      renderExamView();
-      return;
-    }
-
-    if (target.hasAttribute('data-map-id')) {
-      state.activeMapId = target.getAttribute('data-map-id');
-      const map = getActiveMap();
-      state.expandedNodes = { [map.root.nodeId]: true };
-      renderMindMapsView(true);
-      return;
-    }
-
-    if (target.hasAttribute('data-dismiss-mistake')) {
-      STORE.dismissMistake(target.getAttribute('data-dismiss-mistake'));
-      renderTopBar();
-      renderMistakesView();
-      return;
-    }
-
-    const action = target.getAttribute('data-action');
-    if (!action) return;
-
-    switch (action) {
-      case 'clear-custom-quiz':
-        state.customQuiz = null;
-        state.practiceIdx = 0;
-        renderPracticeView();
-        break;
-      case 'practice-prev':
-        handlePracticePrev();
-        break;
-      case 'practice-next':
-        handlePracticeNext();
-        break;
-      case 'practice-reset':
-        state.practiceAnswers = {};
-        state.practiceIdx = 0;
-        renderPracticeView();
-        break;
-      case 'exam-start':
-        startExam();
-        break;
-      case 'exam-prev':
-        handleExamPrev();
-        break;
-      case 'exam-next':
-        handleExamNext();
-        break;
-      case 'exam-toggle-nav':
-        state.examNavOpen = !state.examNavOpen;
-        renderExamView();
-        break;
-      case 'exam-close-nav':
-        state.examNavOpen = false;
-        renderExamView();
-        break;
-      case 'exam-finish':
-        finishExam();
-        break;
-      case 'exam-review-mistakes': {
-        const missed = state.examQuestions.filter(function (q) {
-          return state.examAnswers[q.id] !== q.correctIndex;
-        });
-        if (missed.length > 0) {
-          state.mistakeDrillQueue = missed;
-          state.mistakeDrillIdx = 0;
-          state.mistakeSelected = null;
-          state.mistakeStatusNote = null;
-          state.activeTab = 'mistakes';
-          render();
-        }
-        break;
-      }
-      case 'mm-zoom-in':
-        if (state.mmController) state.mmController.zoomIn();
-        break;
-      case 'mm-zoom-out':
-        if (state.mmController) state.mmController.zoomOut();
-        break;
-      case 'mm-fit':
-        if (state.mmController) state.mmController.fitToView();
-        break;
-      case 'mm-toggle-all': {
-        const map = getActiveMap();
-        const ids = collectExpandableIds(map.root);
-        const allOpen = ids.every(function (id) {
-          return Boolean(state.expandedNodes[id]);
-        });
-        if (allOpen) {
-          state.expandedNodes = { [map.root.nodeId]: true };
-        } else {
-          const next = {};
-          for (let i = 0; i < ids.length; i++) next[ids[i]] = true;
-          state.expandedNodes = next;
-        }
-        renderMindMapsView(true);
-        break;
-      }
-      case 'mm-fullscreen':
-        state.mmFullscreen = !state.mmFullscreen;
-        renderMindMapsView(true);
-        break;
-      case 'mm-save-png': {
-        const map = getActiveMap();
-        const isDark = STORE.getTheme() === 'dark';
-        MINDMAP.exportMindMapToPng(map, state.expandedNodes, isDark, function (ok) {
-          showMindMapToast(
-            ok ? '✓ تم حفظ الخريطة كصورة PNG' : 'تعذر تصدير الصورة'
-          );
-        });
-        break;
-      }
-      case 'mm-quiz': {
-        const map = getActiveMap();
-        const unitIds = [map.linkedUnitId].concat(map.secondaryUnitIds || []);
-        const quizQs = EXAM.generateMindMapQuiz(unitIds, 15);
-        state.mmFullscreen = false;
-        setModalOpen(false);
-        modalRootEl.innerHTML = '';
-        state.customQuiz = { title: map.title, questions: quizQs };
-        state.practiceIdx = 0;
-        state.activeTab = 'practice';
-        render();
-        break;
-      }
-      case 'mistake-start-drill': {
-        const items = getActiveMistakeItems();
-        if (items.length > 0) {
-          state.mistakeDrillQueue = items.map(function (i) {
-            return i.question;
-          });
-          state.mistakeDrillIdx = 0;
-          state.mistakeSelected = null;
-          state.mistakeStatusNote = null;
-          renderMistakesView();
-        }
-        break;
-      }
-      case 'mistake-exit-drill':
-        state.mistakeDrillQueue = null;
-        state.mistakeDrillIdx = 0;
-        state.mistakeSelected = null;
-        state.mistakeStatusNote = null;
-        renderMistakesView();
-        break;
-      case 'mistake-prev':
-        handleMistakePrev();
-        break;
-      case 'mistake-next':
-        handleMistakeNext();
-        break;
-      case 'mistake-dismiss-current': {
-        const q = state.mistakeDrillQueue && state.mistakeDrillQueue[state.mistakeDrillIdx];
-        if (q) {
-          STORE.dismissMistake(q.id);
-          renderTopBar();
-          handleMistakeNext();
-        }
-        break;
-      }
-      case 'mistake-ask-clear':
-        state.confirmClearMistakes = true;
-        renderMistakesView();
-        break;
-      case 'mistake-cancel-clear':
-        state.confirmClearMistakes = false;
-        renderMistakesView();
-        break;
-      case 'mistake-confirm-clear':
-        STORE.clearMistakes();
-        state.confirmClearMistakes = false;
-        renderTopBar();
-        renderMistakesView();
-        break;
-    }
-  }
-
-  navEl.addEventListener('click', function (e) {
-    const btn = e.target.closest('[data-tab]');
-    if (!btn) return;
-    state.activeTab = btn.getAttribute('data-tab');
-    state.confirmClearMistakes = false;
-    render();
-  });
-
-  themeBtnEl.addEventListener('click', function () {
-    STORE.toggleTheme();
-    renderTopBar();
-  });
-
-  mainEl.addEventListener('change', function (e) {
-    if (e.target && e.target.id === 'practice-unit-select') {
-      state.practiceUnit = e.target.value;
-      state.practiceIdx = 0;
-      renderPracticeView();
-    }
-  });
-
-  mainEl.addEventListener('click', handleUiClick);
-  modalRootEl.addEventListener('click', handleUiClick);
-
-  // =========================================================
-  // GLOBAL LAPTOP KEYBOARD-FIRST ENGINE
-  // =========================================================
-  function isEditableTarget(el) {
-    if (!(el instanceof HTMLElement)) return false;
-    const tag = el.tagName;
-    return (
-      tag === 'INPUT' ||
-      tag === 'TEXTAREA' ||
-      tag === 'SELECT' ||
-      el.isContentEditable
-    );
-  }
-
-  function getActiveQuestionContext() {
-    if (state.activeTab === 'practice') {
-      const list = getPracticeList();
-      const q = list[state.practiceIdx];
-      if (!q) return null;
-      return {
-        optionCount: q.options.length,
-        onSelect: handlePracticeSelect,
-        onNext: handlePracticeNext,
-        onPrev: handlePracticePrev,
-      };
-    }
-    if (state.activeTab === 'exam' && state.examPhase === 'running') {
-      const q = state.examQuestions[state.examIdx];
-      if (!q) return null;
-      return {
-        optionCount: q.options.length,
-        onSelect: handleExamSelect,
-        onNext: handleExamNext,
-        onPrev: handleExamPrev,
-      };
-    }
-    if (state.activeTab === 'mistakes' && state.mistakeDrillQueue) {
-      const q = state.mistakeDrillQueue[state.mistakeDrillIdx];
-      if (!q) return null;
-      return {
-        optionCount: q.options.length,
-        onSelect: handleMistakeSelect,
-        onNext: handleMistakeNext,
-        onPrev: handleMistakePrev,
-      };
-    }
-    return null;
-  }
-
-  function flashOptionPress(optIdx, callback) {
-    const btn = mainEl.querySelector('[data-option-idx="' + optIdx + '"]');
-    if (btn && !btn.disabled) {
-      btn.classList.add('is-pressed');
-      if (state.pressTimerId !== null) window.clearTimeout(state.pressTimerId);
-      state.pressTimerId = window.setTimeout(function () {
-        btn.classList.remove('is-pressed');
-        callback(optIdx);
-      }, 95);
-    } else {
-      callback(optIdx);
-    }
-  }
-
-  window.addEventListener('keydown', function (e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (isEditableTarget(e.target)) return;
-
-    // Escape closes Mind-Map Fullscreen or Exam Nav Drawer
-    if (e.key === 'Escape') {
-      if (state.mmFullscreen) {
-        e.preventDefault();
-        state.mmFullscreen = false;
-        renderMindMapsView(true);
-        return;
-      }
-      if (state.examNavOpen) {
-        e.preventDefault();
-        state.examNavOpen = false;
-        renderExamView();
-        return;
-      }
-    }
-
-    // Global Light/Dark toggle via T (works on EN & AR keyboard layouts)
+    // T -> Toggle Theme (works on Arabic & English keyboard layouts)
     if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') {
       e.preventDefault();
-      STORE.toggleTheme();
-      renderTopBar();
+      Store.toggleTheme();
+      updateThemeUI();
       return;
     }
 
-    const ctx = getActiveQuestionContext();
-    if (!ctx) return;
+    var inBank = state.activeTab === 'bank';
+    var inMistakeDrill = state.activeTab === 'mistakes' && state.mistakesMode === 'drill';
+    if (!inBank && !inMistakeDrill) return;
 
-    let optIdx = null;
-    if (e.code === 'Digit1' || e.code === 'Numpad1' || e.key === '1' || e.key === '١') {
-      optIdx = 0;
-    } else if (e.code === 'Digit2' || e.code === 'Numpad2' || e.key === '2' || e.key === '٢') {
-      optIdx = 1;
-    } else if (e.code === 'Digit3' || e.code === 'Numpad3' || e.key === '3' || e.key === '٣') {
-      optIdx = 2;
-    } else if (e.code === 'Digit4' || e.code === 'Numpad4' || e.key === '4' || e.key === '٤') {
-      optIdx = 3;
+    var currentQ = null;
+    var currentAns = null;
+
+    if (inBank) {
+      currentQ = state.bankQueue[state.bankIndex] || null;
+      currentAns = currentQ ? (state.bankAnswers[currentQ.id] || null) : null;
+    } else if (inMistakeDrill) {
+      var qid = state.drillQueue[state.drillIndex];
+      currentQ = qid ? QUESTION_MAP[qid] : null;
+      currentAns = state.drillCurrentResult;
     }
 
-    if (optIdx !== null) {
-      if (optIdx < ctx.optionCount) {
+    // 1..4 -> Select option
+    var digitMap = { '1': 0, '2': 1, '3': 2, '4': 3 };
+    var optIndex = null;
+    if (Object.prototype.hasOwnProperty.call(digitMap, e.key)) {
+      optIndex = digitMap[e.key];
+    } else if (e.code === 'Digit1' || e.code === 'Numpad1') optIndex = 0;
+    else if (e.code === 'Digit2' || e.code === 'Numpad2') optIndex = 1;
+    else if (e.code === 'Digit3' || e.code === 'Numpad3') optIndex = 2;
+    else if (e.code === 'Digit4' || e.code === 'Numpad4') optIndex = 3;
+
+    if (optIndex !== null && currentQ && !currentAns) {
+      if (optIndex < currentQ.options.length) {
         e.preventDefault();
-        flashOptionPress(optIdx, ctx.onSelect);
+        var chosenKey = currentQ.options[optIndex].key;
+        if (inBank) handleBankAnswer(currentQ, chosenKey);
+        else handleMistakeAnswer(currentQ, chosenKey);
       }
       return;
     }
 
-    if (e.code === 'Space' || e.key === ' ') {
-      e.preventDefault();
-      ctx.onNext();
+    // R -> 10-second Arabic translation (when current question is answered WRONG)
+    if (e.code === 'KeyR' || e.key === 'r' || e.key === 'R') {
+      if (currentQ && currentAns && !currentAns.isCorrect) {
+        e.preventDefault();
+        triggerTranslation(currentQ, inBank ? 'bank' : 'mistakes');
+      }
       return;
     }
 
-    if (e.key === 'Enter') {
+    // Space / Enter -> Next / Skip question
+    if (e.code === 'Space' || e.key === 'Enter') {
+      if (!currentQ) return;
       e.preventDefault();
-      ctx.onNext();
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      if (inBank) goBankNext();
+      else goMistakeNext();
       return;
     }
 
-    if (e.key === 'ArrowRight' || e.key === 'Backspace') {
+    // Backspace / ArrowLeft -> Previous question
+    if (e.key === 'Backspace' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      ctx.onPrev();
+      if (inBank) goBankPrev();
+      else goMistakePrev();
     }
-  });
+  }
 
-  // Initial instantaneous render (zero preloader)
-  render();
+  /* ---------------------------- Event Wiring ---------------------------- */
+  function bindStaticEvents() {
+    dom.tabBtnBank.addEventListener('click', function () {
+      switchTab('bank');
+    });
+
+    dom.tabBtnMistakes.addEventListener('click', function () {
+      switchTab('mistakes');
+    });
+
+    dom.themeToggle.addEventListener('click', function () {
+      Store.toggleTheme();
+      updateThemeUI();
+    });
+
+    dom.algoToggle.addEventListener('click', function () {
+      state.algoOpen = !state.algoOpen;
+      dom.algoCard.classList.toggle('is-open', state.algoOpen);
+      dom.algoToggle.setAttribute('aria-expanded', String(state.algoOpen));
+      dom.algoDrawer.hidden = !state.algoOpen;
+    });
+
+    for (var i = 0; i < dom.filterPills.length; i++) {
+      dom.filterPills[i].addEventListener('click', function () {
+        var nextFilter = this.getAttribute('data-filter');
+        if (nextFilter === state.bankFilter) return;
+        clearTranslationTimer();
+        state.bankFilter = nextFilter;
+
+        for (var j = 0; j < dom.filterPills.length; j++) {
+          dom.filterPills[j].classList.toggle(
+            'is-active',
+            dom.filterPills[j].getAttribute('data-filter') === nextFilter
+          );
+        }
+
+        buildBankQueue();
+        renderBank();
+      });
+    }
+
+    dom.shuffleToggle.addEventListener('click', function () {
+      clearTranslationTimer();
+      state.bankShuffled = !state.bankShuffled;
+      dom.shuffleToggle.classList.toggle('is-active', state.bankShuffled);
+      dom.shuffleToggle.setAttribute('aria-pressed', String(state.bankShuffled));
+      dom.shuffleLabel.textContent = state.bankShuffled ? 'ترتيب عشوائي' : 'بالترتيب';
+      buildBankQueue();
+      renderBank();
+    });
+
+    dom.resetBankBtn.addEventListener('click', function () {
+      clearTranslationTimer();
+      state.bankAnswers = {};
+      buildBankQueue();
+      renderBank();
+    });
+
+    dom.modeDrillBtn.addEventListener('click', function () {
+      if (state.mistakesMode === 'drill') return;
+      clearTranslationTimer();
+      state.mistakesMode = 'drill';
+      buildMistakeDrillQueue();
+      renderMistakes();
+    });
+
+    dom.modeListBtn.addEventListener('click', function () {
+      if (state.mistakesMode === 'list') return;
+      clearTranslationTimer();
+      state.mistakesMode = 'list';
+      renderMistakes();
+    });
+
+    dom.clearMistakesBtn.addEventListener('click', function () {
+      clearTranslationTimer();
+      if (window.confirm('هل تريد مسح كل سجل الأخطاء والمُتقن؟')) {
+        Store.clearAllMistakes();
+        buildMistakeDrillQueue();
+        renderMistakes();
+      }
+    });
+
+    document.addEventListener('keydown', handleKeydown);
+  }
+
+  /* ---------------------------- Init ---------------------------- */
+  function init() {
+    updateThemeUI();
+    renderAlgorithmStats();
+    updateMistakesBadge();
+    buildBankQueue();
+    bindStaticEvents();
+    renderBank();
+  }
+
+  init();
 })();
