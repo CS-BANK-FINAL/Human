@@ -406,7 +406,7 @@
       stage.innerHTML =
         '<div class="empty-card">' +
           '<p class="empty-title">لا توجد أخطاء حالياً</p>' +
-          '<button type="button" id="go-test-btn" class="nav-btn nav-btn-primary">العودة إلى التيست</button>' +
+          '<button type="button" id="go-test-btn" class="nav-btn nav-btn-primary">العودة إلى Assignments</button>' +
         '</div>';
       var goTestBtn = document.getElementById('go-test-btn');
       if (goTestBtn) {
