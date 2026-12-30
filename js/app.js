@@ -1,1119 +1,1170 @@
 /* ==========================================================================
-   Application Engine — Introduction to Law & Human Rights
-   - Dynamic Answer Pattern Algorithm Bar
-   - Fast Memorization Test Bank (120 Qs, Filter, Shuffle, Score)
-   - 15-Second Silent Auto-Vanishing Arabic Translation Bar
-   - Adaptive Mistake Mastery System (Worst-First + Re-Queue + 2x Rule)
-   - Laptop Keyboard-First Controller
+   Physics II (PHY211) — Cognitive Memorization Engine
+   - Von Restorff Smart Yellow Highlight (H)
+   - Active Recall Option Blur (B)
+   - Ebbinghaus + Leitner 3-Stage Adaptive Mistakes Engine (localStorage)
+   - Micro-Sprint 15-Question Challenge + Final Readiness %
+   - 10s Silent Auto-Advance Progress Bar (cancelled on any manual nav)
+   - Dynamic Answer Pattern Algorithm Widget
    ========================================================================== */
 
-(function () {
+(function (global) {
   'use strict';
 
-  var ALL_QUESTIONS = Array.isArray(window.HR_QUESTIONS) ? window.HR_QUESTIONS : [];
+  var STORAGE_KEY = 'phy211_bank_v1';
+  var QUESTIONS = global.PHY211_QUESTIONS || [];
+  var SOURCES = global.PHY211_SOURCES || [];
   var QUESTION_MAP = {};
-  for (var i = 0; i < ALL_QUESTIONS.length; i++) {
-    QUESTION_MAP[ALL_QUESTIONS[i].id] = ALL_QUESTIONS[i];
+
+  for (var i = 0; i < QUESTIONS.length; i++) {
+    QUESTION_MAP[QUESTIONS[i].id] = QUESTIONS[i];
   }
 
-  var Store = window.HRStore;
-
-  /* ---------------------------- App State ---------------------------- */
   var state = {
-    activeTab: 'bank',           // 'bank' | 'mistakes'
+    theme: 'light',
+    highlight: true,
+    blurOptions: false,
+    activeTab: 'bank', // 'bank' | 'mistakes' | 'essay'
+    source: 'all',
+    shuffle: false,
+    sprintActive: false,
+    mistakesMode: 'drill', // 'drill' | 'list'
     algoOpen: false,
 
-    // Test Bank state
-    bankFilter: 'all',           // 'all' | 'mcq' | 'tf'
-    bankShuffled: false,
+    // Persistent cognitive mastery maps
+    bankHistory: {}, // { [id]: { selected, isCorrect } }
+    mistakes: {},    // { [id]: { stage: 1|2|3, streak: 0|1|2, wrongCount, lastWrongAt } }
+
+    // Session queues & per-step answers
     bankQueue: [],
     bankIndex: 0,
-    bankAnswers: {},             // { [questionId]: { selected, isCorrect } }
+    bankStepAnswers: {}, // { [stepIdx]: { selected, isCorrect } }
 
-    // Mistakes Engine state
-    mistakesMode: 'drill',       // 'drill' | 'list'
-    drillQueue: [],              // Array of question IDs
-    drillIndex: 0,
-    drillCurrentResult: null,    // { selected, isCorrect, streakAfter, justMastered, requeuedIn }
-    drillHistory: []             // Array of { index, qid, result } for Backspace/ArrowLeft
+    sprintQueue: [],
+    sprintIndex: 0,
+    sprintStepAnswers: {},
+    sprintFinished: false,
+
+    mistakesQueue: [],
+    mistakesIndex: 0,
+    mistakesStepAnswers: {},
+
+    // Transient UI state
+    cardRevealed: false,
+    autoTimerId: null,
+    autoTimerTarget: null // 'bank' | 'mistakes'
   };
 
-  // Single active 15-second silent translation timer
-  var translationTimer = {
-    timeoutId: null,
-    fadeTimeoutId: null,
-    activeQuestionId: null,
-    context: null
-  };
+  /* ------------------------------------------------------------------------
+     Storage & Helpers
+     ------------------------------------------------------------------------ */
 
-  /* ---------------------------- DOM Refs ---------------------------- */
-  var dom = {
-    tabBtnBank: document.getElementById('tab-btn-bank'),
-    tabBtnMistakes: document.getElementById('tab-btn-mistakes'),
-    panelBank: document.getElementById('panel-bank'),
-    panelMistakes: document.getElementById('panel-mistakes'),
-    mistakesBadge: document.getElementById('mistakes-badge'),
-    themeToggle: document.getElementById('theme-toggle'),
-    themeLabel: document.getElementById('theme-label'),
+  function loadStorage() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      var data = JSON.parse(raw);
+      if (!data || typeof data !== 'object') return;
+      if (data.theme === 'dark' || data.theme === 'light') state.theme = data.theme;
+      if (typeof data.highlight === 'boolean') state.highlight = data.highlight;
+      if (typeof data.blurOptions === 'boolean') state.blurOptions = data.blurOptions;
+      if (typeof data.source === 'string') state.source = data.source;
+      if (typeof data.shuffle === 'boolean') state.shuffle = data.shuffle;
+      if (data.bankHistory && typeof data.bankHistory === 'object') state.bankHistory = data.bankHistory;
+      if (data.mistakes && typeof data.mistakes === 'object') state.mistakes = data.mistakes;
+    } catch (e) {}
+  }
 
-    algoCard: document.querySelector('.algo-card'),
-    algoToggle: document.getElementById('algo-toggle'),
-    algoSummaryPill: document.getElementById('algo-summary-pill'),
-    algoDrawer: document.getElementById('algo-drawer'),
-
-    filterPills: document.querySelectorAll('.filter-pill'),
-    shuffleToggle: document.getElementById('shuffle-toggle'),
-    shuffleLabel: document.getElementById('shuffle-label'),
-    sessionScore: document.getElementById('session-score'),
-    resetBankBtn: document.getElementById('reset-bank-btn'),
-    bankStage: document.getElementById('bank-stage'),
-
-    mistakesStats: document.getElementById('mistakes-stats'),
-    modeDrillBtn: document.getElementById('mode-drill-btn'),
-    modeListBtn: document.getElementById('mode-list-btn'),
-    clearMistakesBtn: document.getElementById('clear-mistakes-btn'),
-    mistakesStage: document.getElementById('mistakes-stage')
-  };
-
-  /* ---------------------------- Utilities ---------------------------- */
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+  function saveStorage() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          theme: state.theme,
+          highlight: state.highlight,
+          blurOptions: state.blurOptions,
+          source: state.source,
+          shuffle: state.shuffle,
+          bankHistory: state.bankHistory,
+          mistakes: state.mistakes
+        })
+      );
+    } catch (e) {}
   }
 
   function shuffleArray(arr) {
     var copy = arr.slice();
     for (var idx = copy.length - 1; idx > 0; idx--) {
-      var rand = Math.floor(Math.random() * (idx + 1));
+      var j = Math.floor(Math.random() * (idx + 1));
       var tmp = copy[idx];
-      copy[idx] = copy[rand];
-      copy[rand] = tmp;
+      copy[idx] = copy[j];
+      copy[j] = tmp;
     }
     return copy;
   }
 
-  function getOptionText(q, key) {
-    for (var idx = 0; idx < q.options.length; idx++) {
-      if (q.options[idx].key === key) {
-        return q.options[idx].text;
+  function getFilteredQuestions(sourceId) {
+    if (!sourceId || sourceId === 'all') return QUESTIONS.slice();
+    return QUESTIONS.filter(function (q) {
+      return q.source === sourceId;
+    });
+  }
+
+  function stripOptionHighlight(html) {
+    return String(html || '').replace(/<\/?mark(?:\s+class="kw")?>/gi, '');
+  }
+
+  function applyThemeAndHighlightAttrs() {
+    document.documentElement.setAttribute('data-theme', state.theme);
+    document.documentElement.setAttribute('data-highlight', state.highlight ? 'on' : 'off');
+  }
+
+  /* ------------------------------------------------------------------------
+     Silent 10s Auto-Advance Timer
+     ------------------------------------------------------------------------ */
+
+  function clearAutoAdvance() {
+    if (state.autoTimerId !== null) {
+      clearTimeout(state.autoTimerId);
+      state.autoTimerId = null;
+      state.autoTimerTarget = null;
+    }
+    var existingBar = document.querySelector('.silent-timer-bar');
+    if (existingBar && existingBar.parentNode) {
+      existingBar.parentNode.removeChild(existingBar);
+    }
+  }
+
+  function startAutoAdvance(targetMode) {
+    clearAutoAdvance();
+    state.autoTimerTarget = targetMode;
+    state.autoTimerId = setTimeout(function () {
+      state.autoTimerId = null;
+      state.autoTimerTarget = null;
+      if (targetMode === 'bank' && state.activeTab === 'bank') {
+        goNextBank(true);
+      } else if (targetMode === 'mistakes' && state.activeTab === 'mistakes' && state.mistakesMode === 'drill') {
+        goNextMistake(true);
+      }
+    }, 10000);
+  }
+
+  /* ------------------------------------------------------------------------
+     Ebbinghaus + Leitner 3-Stage Mistakes Engine
+     ------------------------------------------------------------------------ */
+
+  function getPriorityMistakeIds() {
+    var ids = Object.keys(state.mistakes).filter(function (id) {
+      return Boolean(QUESTION_MAP[id]);
+    });
+    ids.sort(function (a, b) {
+      var ma = state.mistakes[a];
+      var mb = state.mistakes[b];
+      if ((mb.wrongCount || 0) !== (ma.wrongCount || 0)) {
+        return (mb.wrongCount || 0) - (ma.wrongCount || 0);
+      }
+      if ((ma.stage || 1) !== (mb.stage || 1)) {
+        return (ma.stage || 1) - (mb.stage || 1);
+      }
+      return (mb.lastWrongAt || 0) - (ma.lastWrongAt || 0);
+    });
+    return ids;
+  }
+
+  function scheduleInQueue(queue, currentIndex, stepAnswers, id, gapQuestions) {
+    if (!queue || queue.length === 0) return;
+    // Remove any future unanswered occurrences of id to avoid duplicate stacking
+    for (var k = queue.length - 1; k > currentIndex; k--) {
+      if (queue[k] === id && !stepAnswers[k]) {
+        queue.splice(k, 1);
       }
     }
-    return key;
+    var targetIdx = Math.min(queue.length, currentIndex + 1 + gapQuestions);
+    queue.splice(targetIdx, 0, id);
   }
 
-  function formatCorrectLabel(q) {
-    var txt = getOptionText(q, q.answer);
-    if (q.type === 'mcq') {
-      return q.answer.toUpperCase() + ') ' + txt;
+  function recordAnswerOutcome(qId, isCorrect, activeQueue, currentIndex, stepAnswers) {
+    if (!isCorrect) {
+      var prev = state.mistakes[qId];
+      state.mistakes[qId] = {
+        stage: 1,
+        streak: 0,
+        wrongCount: (prev && prev.wrongCount ? prev.wrongCount : 0) + 1,
+        lastWrongAt: Date.now()
+      };
+      // Level 1 (Critical): reappear after 3 questions in the same session
+      scheduleInQueue(activeQueue, currentIndex, stepAnswers, qId, 3);
+    } else if (state.mistakes[qId]) {
+      var entry = state.mistakes[qId];
+      var nextStreak = (entry.streak || 0) + 1;
+      if (nextStreak >= 3) {
+        // Graduated after 3 consecutive correct answers
+        delete state.mistakes[qId];
+      } else {
+        entry.streak = nextStreak;
+        entry.stage = nextStreak === 1 ? 2 : 3;
+        // Level 2 & 3: reappear after 7 questions
+        scheduleInQueue(activeQueue, currentIndex, stepAnswers, qId, 7);
+      }
     }
-    return txt;
-  }
-
-  function svgCheck() {
-    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-  }
-
-  function svgX() {
-    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
-  }
-
-  function svgTranslate() {
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></svg>';
-  }
-
-  /* ---------------------------- Theme & Badges ---------------------------- */
-  function updateThemeUI() {
-    var theme = Store.getTheme();
-    document.documentElement.setAttribute('data-theme', theme);
-    if (dom.themeLabel) {
-      dom.themeLabel.textContent = theme === 'dark' ? 'فاتح' : 'داكن';
-    }
+    saveStorage();
+    updateMistakesBadge();
   }
 
   function updateMistakesBadge() {
-    var count = Store.getActiveMistakes().length;
-    dom.mistakesBadge.textContent = String(count);
-    if (count > 0) {
-      dom.mistakesBadge.classList.add('has-items');
-    } else {
-      dom.mistakesBadge.classList.remove('has-items');
+    var badge = document.getElementById('mistakes-badge');
+    if (badge) {
+      badge.textContent = String(getPriorityMistakeIds().length);
     }
   }
 
-  /* ---------------------------- Answer Pattern Algorithm ---------------------------- */
-  function computeAlgorithmStats() {
-    var mcqTotal = 0;
-    var tfTotal = 0;
-    var mcqCounts = { c: 0, b: 0, a: 0, d: 0 };
-    var mcqExamples = { a: [], d: [] };
-    var tfCounts = { true: 0, false: 0 };
+  /* ------------------------------------------------------------------------
+     Queue Builders (Bank / Sprint / Mistakes)
+     ------------------------------------------------------------------------ */
 
-    for (var idx = 0; idx < ALL_QUESTIONS.length; idx++) {
-      var q = ALL_QUESTIONS[idx];
-      if (q.type === 'mcq') {
-        mcqTotal++;
-        if (Object.prototype.hasOwnProperty.call(mcqCounts, q.answer)) {
-          mcqCounts[q.answer]++;
-        }
-        if (q.answer === 'a' || q.answer === 'd') {
-          mcqExamples[q.answer].push('Q' + q.num + ': ' + getOptionText(q, q.answer));
-        }
-      } else {
-        tfTotal++;
-        if (Object.prototype.hasOwnProperty.call(tfCounts, q.answer)) {
-          tfCounts[q.answer]++;
+  function rebuildBankQueue() {
+    clearAutoAdvance();
+    var list = getFilteredQuestions(state.source);
+    var ids = list.map(function (q) { return q.id; });
+    if (state.shuffle) {
+      ids = shuffleArray(ids);
+    }
+    state.bankQueue = ids;
+    state.bankIndex = 0;
+    state.bankStepAnswers = {};
+    state.cardRevealed = !state.blurOptions;
+  }
+
+  function startSprint() {
+    clearAutoAdvance();
+    state.sprintActive = true;
+    state.sprintFinished = false;
+    state.sprintIndex = 0;
+    state.sprintStepAnswers = {};
+
+    var targetCount = 15;
+    var selected = [];
+    var used = {};
+
+    // 1. Priority mistakes first (Serial Position Effect + High-Risk first)
+    var mistakeIds = getPriorityMistakeIds();
+    for (var m = 0; m < mistakeIds.length && selected.length < targetCount; m++) {
+      var mId = mistakeIds[m];
+      if (!used[mId]) {
+        selected.push(mId);
+        used[mId] = true;
+      }
+    }
+
+    // 2. Unanswered questions from current source (shuffled)
+    var pool = shuffleArray(getFilteredQuestions(state.source).map(function (q) { return q.id; }));
+    for (var u = 0; u < pool.length && selected.length < targetCount; u++) {
+      if (!used[pool[u]] && !state.bankHistory[pool[u]]) {
+        selected.push(pool[u]);
+        used[pool[u]] = true;
+      }
+    }
+
+    // 3. Remaining questions from current source
+    for (var r = 0; r < pool.length && selected.length < targetCount; r++) {
+      if (!used[pool[r]]) {
+        selected.push(pool[r]);
+        used[pool[r]] = true;
+      }
+    }
+
+    // 4. Top up from full bank if filtered source had < 15 questions
+    if (selected.length < targetCount) {
+      var fullPool = shuffleArray(QUESTIONS.map(function (q) { return q.id; }));
+      for (var f = 0; f < fullPool.length && selected.length < targetCount; f++) {
+        if (!used[fullPool[f]]) {
+          selected.push(fullPool[f]);
+          used[fullPool[f]] = true;
         }
       }
     }
 
-    var pct = function (count, total) {
-      return total > 0 ? ((count / total) * 100).toFixed(1) : '0.0';
-    };
-
-    var cbCount = mcqCounts.c + mcqCounts.b;
-
-    return {
-      mcqTotal: mcqTotal,
-      tfTotal: tfTotal,
-      mcqCounts: mcqCounts,
-      mcqExamples: mcqExamples,
-      cbPct: pct(cbCount, mcqTotal),
-      tfCounts: tfCounts,
-      pct: pct
-    };
+    state.sprintQueue = selected;
+    state.cardRevealed = !state.blurOptions;
+    renderAll();
   }
 
-  function renderAlgorithmStats() {
-    var stats = computeAlgorithmStats();
-    dom.algoSummaryPill.textContent = stats.cbPct + '% C أو B';
-
-    var mcqRows = [
-      { key: 'c', label: 'C', cls: 'is-top', fillCls: '', count: stats.mcqCounts.c, note: '' },
-      { key: 'b', label: 'B', cls: 'is-top', fillCls: 'is-secondary', count: stats.mcqCounts.b, note: '' },
-      { key: 'a', label: 'A', cls: '', fillCls: 'is-minor', count: stats.mcqCounts.a, note: stats.mcqExamples.a.join('، ') },
-      { key: 'd', label: 'D', cls: '', fillCls: 'is-minor', count: stats.mcqCounts.d, note: stats.mcqExamples.d.join('، ') }
-    ];
-
-    var mcqHtml = mcqRows.map(function (row) {
-      var p = stats.pct(row.count, stats.mcqTotal);
-      return (
-        '<div class="algo-row">' +
-          '<div class="algo-row-top">' +
-            '<span class="algo-key-group">' +
-              '<span class="algo-letter ' + row.cls + '">' + row.label + '</span>' +
-              (row.note ? '<span class="algo-note" dir="ltr">' + escapeHtml(row.note) + '</span>' : '') +
-            '</span>' +
-            '<span class="algo-stat" dir="ltr">' + p + '% • ' + row.count + '</span>' +
-          '</div>' +
-          '<div class="algo-track">' +
-            '<div class="algo-fill ' + row.fillCls + '" style="width:' + p + '%"></div>' +
-          '</div>' +
-        '</div>'
-      );
-    }).join('');
-
-    var truePct = stats.pct(stats.tfCounts.true, stats.tfTotal);
-    var falsePct = stats.pct(stats.tfCounts.false, stats.tfTotal);
-
-    dom.algoDrawer.innerHTML =
-      '<div class="algo-callout">' +
-        '<strong>' + stats.cbPct + '% من الاختياري C أو B</strong>' +
-      '</div>' +
-      '<div class="algo-grid">' +
-        '<div class="algo-panel">' +
-          '<h3 class="algo-panel-title"><span>اختيار من متعدد</span><span>' + stats.mcqTotal + '</span></h3>' +
-          '<div class="algo-rows">' + mcqHtml + '</div>' +
-        '</div>' +
-        '<div class="algo-panel">' +
-          '<h3 class="algo-panel-title"><span>صح وخطأ</span><span>' + stats.tfTotal + '</span></h3>' +
-          '<div class="algo-rows">' +
-            '<div class="algo-row">' +
-              '<div class="algo-row-top">' +
-                '<span class="algo-key-group">' +
-                  '<span class="algo-letter is-top" style="min-width:44px">True</span>' +
-                '</span>' +
-                '<span class="algo-stat" dir="ltr">' + truePct + '% • ' + stats.tfCounts.true + '</span>' +
-              '</div>' +
-              '<div class="algo-track"><div class="algo-fill" style="width:' + truePct + '%"></div></div>' +
-            '</div>' +
-            '<div class="algo-row">' +
-              '<div class="algo-row-top">' +
-                '<span class="algo-key-group">' +
-                  '<span class="algo-letter" style="min-width:44px">False</span>' +
-                '</span>' +
-                '<span class="algo-stat" dir="ltr">' + falsePct + '% • ' + stats.tfCounts.false + '</span>' +
-              '</div>' +
-              '<div class="algo-track"><div class="algo-fill is-secondary" style="width:' + falsePct + '%"></div></div>' +
-            '</div>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
+  function exitSprint() {
+    clearAutoAdvance();
+    state.sprintActive = false;
+    state.sprintFinished = false;
+    state.cardRevealed = !state.blurOptions;
+    renderAll();
   }
 
-  /* ---------------------------- 15-Second Silent Translation Bar ---------------------------- */
-  function clearTranslationTimer() {
-    if (translationTimer.timeoutId) {
-      clearTimeout(translationTimer.timeoutId);
-      translationTimer.timeoutId = null;
-    }
-    if (translationTimer.fadeTimeoutId) {
-      clearTimeout(translationTimer.fadeTimeoutId);
-      translationTimer.fadeTimeoutId = null;
-    }
-    translationTimer.activeQuestionId = null;
-    translationTimer.context = null;
-
-    var openBoxes = document.querySelectorAll('.translation-box');
-    for (var idx = 0; idx < openBoxes.length; idx++) {
-      openBoxes[idx].remove();
-    }
+  function rebuildMistakesQueue() {
+    clearAutoAdvance();
+    state.mistakesQueue = getPriorityMistakeIds();
+    state.mistakesIndex = 0;
+    state.mistakesStepAnswers = {};
+    state.cardRevealed = !state.blurOptions;
   }
 
-  function triggerTranslation(question, context) {
-    if (!question) return;
+  /* ------------------------------------------------------------------------
+     Answer Pattern Algorithm Widget
+     ------------------------------------------------------------------------ */
 
-    var stage = context === 'bank' ? dom.bankStage : dom.mistakesStage;
-    var slot = stage.querySelector('[data-translation-slot="' + question.id + '"]');
-    if (!slot) return;
+  function renderAlgoWidget() {
+    var summaryEl = document.getElementById('algo-summary-pill');
+    var drawerEl = document.getElementById('algo-drawer');
+    var toggleEl = document.getElementById('algo-toggle');
+    if (!summaryEl || !drawerEl || !toggleEl) return;
 
-    clearTranslationTimer();
+    var list = getFilteredQuestions(state.source);
+    var total = list.length || 1;
+    var counts = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 };
+    var hasF = false;
 
-    var DURATION_MS = 15000;
-    var FADE_MS = 300;
-
-    translationTimer.activeQuestionId = question.id;
-    translationTimer.context = context;
-
-    var box = document.createElement('div');
-    box.className = 'translation-box';
-    box.setAttribute('dir', 'rtl');
-    box.setAttribute('role', 'status');
-    box.setAttribute('aria-live', 'polite');
-    box.innerHTML =
-      '<p class="translation-text">' + escapeHtml(question.arTranslation) + '</p>' +
-      '<div class="translation-bar-track"><div class="translation-bar-fill"></div></div>';
-
-    slot.innerHTML = '';
-    slot.appendChild(box);
-
-    var bar = box.querySelector('.translation-bar-fill');
-
-    // Trigger smooth 15s linear shrinking bar from 100% -> 0%
-    if (bar) {
-      bar.style.width = '100%';
-      void bar.offsetWidth;
-      bar.style.transition = 'width ' + DURATION_MS + 'ms linear';
-      bar.style.width = '0%';
-    }
-
-    translationTimer.fadeTimeoutId = setTimeout(function () {
-      if (box.parentNode) {
-        box.classList.add('is-fading');
+    for (var i = 0; i < list.length; i++) {
+      var q = list[i];
+      if (counts.hasOwnProperty(q.answer)) {
+        counts[q.answer] += 1;
       }
-    }, DURATION_MS - FADE_MS);
-
-    translationTimer.timeoutId = setTimeout(function () {
-      if (box.parentNode) {
-        box.remove();
+      for (var j = 0; j < q.options.length; j++) {
+        if (q.options[j].letter === 'F') hasF = true;
       }
-      clearTranslationTimer();
-    }, DURATION_MS);
+    }
+
+    var letters = hasF ? ['A', 'B', 'C', 'D', 'E', 'F'] : ['A', 'B', 'C', 'D', 'E'];
+    var sorted = letters.slice().sort(function (a, b) {
+      return counts[b] - counts[a];
+    });
+
+    var topTwoPct = (((counts[sorted[0]] + counts[sorted[1]]) / total) * 100).toFixed(1);
+    summaryEl.textContent = topTwoPct + '% ' + sorted[0] + ' أو ' + sorted[1];
+
+    toggleEl.setAttribute('aria-expanded', state.algoOpen ? 'true' : 'false');
+    drawerEl.hidden = !state.algoOpen;
+
+    var barsHtml = '<div class="algo-bars">';
+    for (var k = 0; k < letters.length; k++) {
+      var L = letters[k];
+      var pct = ((counts[L] / total) * 100).toFixed(1);
+      barsHtml +=
+        '<div class="algo-bar-item">' +
+          '<div class="algo-bar-head">' +
+            '<span>' + L + ' (' + counts[L] + ')</span>' +
+            '<span class="algo-bar-pct">' + pct + '%</span>' +
+          '</div>' +
+          '<div class="algo-bar-track">' +
+            '<div class="algo-bar-fill" style="width:' + pct + '%"></div>' +
+          '</div>' +
+        '</div>';
+    }
+    barsHtml += '</div>';
+    drawerEl.innerHTML = barsHtml;
   }
 
-  /* ---------------------------- Shared Question Card Renderer ---------------------------- */
-  function buildQuestionCardHtml(opts) {
+  /* ------------------------------------------------------------------------
+     Controls & Score Rendering
+     ------------------------------------------------------------------------ */
+
+  function renderControls() {
+    var filtersEl = document.getElementById('source-filters');
+    if (filtersEl) {
+      var html = '';
+      for (var i = 0; i < SOURCES.length; i++) {
+        var s = SOURCES[i];
+        var active = !state.sprintActive && state.source === s.id;
+        html +=
+          '<button type="button" class="filter-pill ' + (active ? 'is-active' : '') + '" data-source="' + s.id + '">' +
+            '<span>' + s.label + '</span>' +
+            '<span class="pill-count">(' + s.count + ')</span>' +
+          '</button>';
+      }
+      filtersEl.innerHTML = html;
+
+      var pills = filtersEl.querySelectorAll('.filter-pill');
+      for (var p = 0; p < pills.length; p++) {
+        pills[p].addEventListener('click', function () {
+          var src = this.getAttribute('data-source');
+          state.sprintActive = false;
+          state.sprintFinished = false;
+          state.source = src;
+          saveStorage();
+          rebuildBankQueue();
+          renderAll();
+        });
+      }
+    }
+
+    var hlBtn = document.getElementById('highlight-toggle');
+    if (hlBtn) {
+      hlBtn.classList.toggle('is-active', state.highlight);
+      hlBtn.setAttribute('aria-pressed', String(state.highlight));
+    }
+
+    var blurBtn = document.getElementById('blur-toggle');
+    if (blurBtn) {
+      blurBtn.classList.toggle('is-active', state.blurOptions);
+      blurBtn.setAttribute('aria-pressed', String(state.blurOptions));
+    }
+
+    var sprintBtn = document.getElementById('sprint-toggle');
+    if (sprintBtn) {
+      sprintBtn.classList.toggle('is-active', state.sprintActive);
+      sprintBtn.setAttribute('aria-pressed', String(state.sprintActive));
+    }
+
+    var shuffleBtn = document.getElementById('shuffle-toggle');
+    if (shuffleBtn) {
+      shuffleBtn.classList.toggle('is-active', state.shuffle);
+      shuffleBtn.setAttribute('aria-pressed', String(state.shuffle));
+    }
+
+    var scoreEl = document.getElementById('session-score');
+    if (scoreEl) {
+      var stepMap = state.sprintActive ? state.sprintStepAnswers : state.bankStepAnswers;
+      var ok = 0;
+      var bad = 0;
+      var keys = Object.keys(stepMap);
+      for (var k = 0; k < keys.length; k++) {
+        if (stepMap[keys[k]].isCorrect) ok += 1;
+        else bad += 1;
+      }
+      scoreEl.innerHTML =
+        '<span class="score-ok">صح ' + ok + '</span>' +
+        '<span class="score-sep">•</span>' +
+        '<span class="score-bad">خطأ ' + bad + '</span>';
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Question Card Renderer (Shared by Bank, Sprint & Mistakes Drill)
+     ------------------------------------------------------------------------ */
+
+  function renderLeitnerDotsHtml(qId) {
+    var entry = state.mistakes[qId];
+    if (!entry) return '';
+    var stage = entry.stage || 1;
+    var dots = '';
+    for (var d = 1; d <= 3; d++) {
+      var cls = 'l-dot';
+      if (d <= stage) {
+        cls += ' is-stage-' + stage;
+      }
+      dots += '<span class="' + cls + '" aria-hidden="true"></span>';
+    }
+    return '<div class="leitner-dots" title="مستوى الإتقان: ' + stage + ' من 3">' + dots + '</div>';
+  }
+
+  function renderQuestionCard(opts) {
     var q = opts.question;
-    var index = opts.index;
+    var idx = opts.index;
     var total = opts.total;
-    var answerRecord = opts.answerRecord; // null or { selected, isCorrect }
-    var context = opts.context;           // 'bank' | 'mistakes'
-    var mistakeMeta = opts.mistakeMeta;   // optional store record
-    var extraFeedbackHtml = opts.extraFeedbackHtml || '';
-    var showRemoveBtn = Boolean(opts.showRemoveBtn);
-    var canGoPrev = Boolean(opts.canGoPrev);
-    var nextLabel = opts.nextLabel || 'التالي';
+    var answerObj = opts.answerObj; // { selected, isCorrect } | undefined
+    var isSprint = opts.isSprint;
+    var showTimer = opts.showTimer;
 
-    var progressPct = total > 0 ? Math.round(((index + 1) / total) * 100) : 0;
-    var typeLabel = q.type === 'mcq' ? 'اختياري' : 'صح وخطأ';
-    var sourceCode = (q.type === 'mcq' ? 'MCQ #' : 'T/F #') + q.num;
+    var answered = Boolean(answerObj);
+    var shouldBlur = state.blurOptions && !answered && !state.cardRevealed;
+    var progressPct = total > 0 ? Math.round(((idx + 1) / total) * 100) : 0;
 
-    var badgesHtml =
-      '<span class="badge badge-type">' + typeLabel + '</span>' +
-      '<span class="badge badge-source" dir="ltr">' + sourceCode + '</span>';
+    var optionsHtml = '';
+    for (var i = 0; i < q.options.length; i++) {
+      var opt = q.options[i];
+      var isCorrectOpt = opt.letter === q.answer;
+      var isSelectedOpt = answered && answerObj.selected === opt.letter;
 
-    if (context === 'mistakes' && mistakeMeta) {
-      badgesHtml += '<span class="badge badge-wrong" dir="ltr">×' + mistakeMeta.wrongCount + '</span>';
-      var streak = opts.displayStreak != null ? opts.displayStreak : (mistakeMeta.streak || 0);
-      var masteryClass = streak >= 2 ? 'is-done' : (streak === 0 ? 'is-zero' : '');
-      var masteryText = streak >= 2 ? '2/2' : (streak + '/2');
-      badgesHtml += '<span class="badge badge-mastery ' + masteryClass + '" dir="ltr">' + masteryText + '</span>';
+      var cls = 'opt-btn';
+      if (answered) {
+        if (isCorrectOpt) cls += ' is-correct';
+        else if (isSelectedOpt && !answerObj.isCorrect) cls += ' is-wrong';
+        else cls += ' is-dimmed';
+      }
+
+      var optContent = answered && isCorrectOpt ? opt.html : stripOptionHighlight(opt.html);
+
+      optionsHtml +=
+        '<button type="button" class="' + cls + '" data-letter="' + opt.letter + '"' + (answered ? ' disabled' : '') + '>' +
+          '<span class="opt-letter">' + opt.letter + '</span>' +
+          '<span class="opt-text">' + optContent + '</span>' +
+        '</button>';
     }
 
-    var optionsHtml = q.options.map(function (opt, i) {
-      var keyBadge = q.type === 'mcq' ? opt.key : (i === 0 ? 'T' : 'F');
-      var classes = ['option-btn'];
-      var statusIcon = '';
-
-      if (answerRecord) {
-        if (opt.key === q.answer) {
-          classes.push('is-correct');
-          statusIcon = '<span class="option-status-icon">' + svgCheck() + '</span>';
-        } else if (opt.key === answerRecord.selected && !answerRecord.isCorrect) {
-          classes.push('is-wrong');
-          statusIcon = '<span class="option-status-icon">' + svgX() + '</span>';
-        } else {
-          classes.push('is-dimmed');
-        }
-      }
-
-      return (
-        '<button type="button" class="' + classes.join(' ') + '" data-option-key="' + opt.key + '" ' +
-        (answerRecord ? 'disabled' : '') + '>' +
-          '<span class="option-left">' +
-            '<span class="option-key">' + keyBadge + '</span>' +
-            '<span class="option-text">' + escapeHtml(opt.text) + '</span>' +
-          '</span>' +
-          (statusIcon || '<span class="option-shortcut keycap">' + (i + 1) + '</span>') +
-        '</button>'
-      );
-    }).join('');
-
-    var feedbackHtml = '';
-    if (answerRecord) {
-      var isCorrect = answerRecord.isCorrect;
-      var bannerTitle = isCorrect
-        ? 'صحيح'
-        : 'الصحيح: <span dir="ltr">' + escapeHtml(formatCorrectLabel(q)) + '</span>';
-
-      var translateBtn = '';
-      if (!isCorrect) {
-        translateBtn =
-          '<button type="button" class="translate-trigger" data-translate-btn="' + q.id + '">' +
-            svgTranslate() +
-            '<span>ترجمة</span>' +
-            '<kbd class="keycap">R</kbd>' +
-          '</button>' +
-          '<div data-translation-slot="' + q.id + '"></div>';
-      }
-
-      feedbackHtml =
-        '<div class="feedback-row">' +
-          '<div class="feedback-banner ' + (isCorrect ? 'is-correct' : 'is-wrong') + '">' +
-            '<span>' + bannerTitle + '</span>' +
-            extraFeedbackHtml +
-          '</div>' +
-          translateBtn +
+    var hookHtml = '';
+    if (answered && q.hook) {
+      hookHtml =
+        '<div class="mental-hook">' +
+          '<span class="mental-hook-tag">مفتاح الحفظ</span>' +
+          '<span>' + q.hook + '</span>' +
         '</div>';
     }
 
-    var removeBtnHtml = showRemoveBtn
-      ? '<button type="button" class="remove-mistake-btn" data-remove-mistake="' + q.id + '">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>' +
-          '<span>إزالة</span>' +
-        '</button>'
-      : '';
+    var timerHtml = '';
+    if (showTimer) {
+      timerHtml =
+        '<div class="silent-timer-bar" aria-hidden="true">' +
+          '<div class="silent-timer-fill"></div>' +
+        '</div>';
+    }
 
     return (
-      '<article class="q-card" data-question-id="' + q.id + '">' +
-        '<div class="q-progress-track"><div class="q-progress-fill" style="width:' + progressPct + '%"></div></div>' +
-        '<div class="q-meta-row">' +
-          '<div class="q-badges">' + badgesHtml + '</div>' +
-          '<div class="q-counter" dir="ltr"><strong>' + (index + 1) + '</strong> / ' + total + '</div>' +
-        '</div>' +
-
-        '<div class="q-english-wrap" dir="ltr">' +
-          '<h2 class="q-stem">' + escapeHtml(q.question) + '</h2>' +
-          '<div class="options-grid ' + (q.type === 'tf' ? 'is-tf' : '') + '">' +
-            optionsHtml +
+      '<article class="q-card">' +
+        '<div class="q-card-top">' +
+          '<div class="q-meta-left">' +
+            '<span class="source-pill">' + q.sourceLabel + ' · Q' + q.num + '</span>' +
+            '<span class="q-counter" dir="ltr">' + (idx + 1) + ' / ' + total + '</span>' +
+            (isSprint ? '<span class="sprint-pill">تحدي 15</span>' : '') +
           '</div>' +
-        '</div>' +
-
-        feedbackHtml +
-
-        '<div class="q-footer">' +
-          '<div class="q-nav-group">' +
-            '<button type="button" class="nav-btn" data-nav="prev" ' + (canGoPrev ? '' : 'disabled') + '>' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>' +
-              '<span>السابق</span>' +
-            '</button>' +
-            '<button type="button" class="nav-btn nav-btn-primary" data-nav="next">' +
-              '<span>' + escapeHtml(nextLabel) + '</span>' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>' +
+          '<div class="q-meta-right">' +
+            renderLeitnerDotsHtml(q.id) +
+            '<button type="button" class="card-kw-btn ' + (state.highlight ? 'is-active' : '') + '" data-action="card-highlight" title="هايلايت (H)">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"></path><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path></svg>' +
+              '<span>هايلايت</span>' +
             '</button>' +
           '</div>' +
-          removeBtnHtml +
         '</div>' +
+
+        '<div class="q-progress-track">' +
+          '<div class="q-progress-fill" style="width:' + progressPct + '%"></div>' +
+        '</div>' +
+
+        '<div class="question-text" dir="ltr">' + q.qHtml + '</div>' +
+        (q.diagram ? '<div class="q-diagram-wrap" dir="ltr">' + q.diagram + '</div>' : '') +
+
+        '<div class="options-wrap ' + (shouldBlur ? 'is-blurred' : '') + '">' +
+          (shouldBlur
+            ? '<div class="blur-overlay" role="button" tabindex="0" data-action="reveal-options">' +
+                '<div class="blur-overlay-pill">' +
+                  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>' +
+                  '<span>تذكّر الإجابة ثم اضغط لكشف الخيارات</span>' +
+                '</div>' +
+              '</div>'
+            : '') +
+          '<div class="options-list" dir="ltr">' + optionsHtml + '</div>' +
+        '</div>' +
+
+        hookHtml +
+
+        '<div class="q-nav">' +
+          '<button type="button" class="nav-btn" data-action="prev"' + (idx <= 0 ? ' disabled' : '') + '>' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>' +
+            '<span>السابق</span>' +
+          '</button>' +
+
+          '<button type="button" class="nav-btn nav-btn-primary" data-action="next"' + (!isSprint && idx >= total - 1 ? ' disabled' : '') + '>' +
+            '<span>' + (isSprint && idx >= total - 1 ? 'إنهاء التحدي' : 'التالي') + '</span>' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>' +
+          '</button>' +
+        '</div>' +
+
+        timerHtml +
       '</article>'
     );
   }
 
-  /* ---------------------------- TAB 1: Test Bank Engine ---------------------------- */
-  function buildBankQueue() {
-    var filtered = ALL_QUESTIONS.filter(function (q) {
-      if (state.bankFilter === 'all') return true;
-      return q.type === state.bankFilter;
-    });
-    state.bankQueue = state.bankShuffled ? shuffleArray(filtered) : filtered;
-    state.bankIndex = 0;
-  }
+  /* ------------------------------------------------------------------------
+     Tab 1: Bank & Micro-Sprint Stage
+     ------------------------------------------------------------------------ */
 
-  function updateSessionScore() {
-    var ok = 0;
-    var bad = 0;
-    for (var id in state.bankAnswers) {
-      if (Object.prototype.hasOwnProperty.call(state.bankAnswers, id)) {
-        if (state.bankAnswers[id].isCorrect) ok++;
-        else bad++;
-      }
-    }
-    dom.sessionScore.innerHTML =
-      '<span class="score-ok">صح ' + ok + '</span>' +
-      '<span class="score-sep">•</span>' +
-      '<span class="score-bad">خطأ ' + bad + '</span>';
-  }
+  function renderBankStage() {
+    var stage = document.getElementById('bank-stage');
+    if (!stage) return;
 
-  function renderBank() {
-    updateSessionScore();
-
-    if (state.bankQueue.length === 0) {
-      dom.bankStage.innerHTML =
-        '<div class="empty-card">' +
-          '<h3 class="empty-title">لا توجد أسئلة</h3>' +
-        '</div>';
+    if (state.sprintActive && state.sprintFinished) {
+      renderSprintSummary(stage);
       return;
     }
 
-    var q = state.bankQueue[state.bankIndex];
-    var ans = state.bankAnswers[q.id] || null;
+    var queue = state.sprintActive ? state.sprintQueue : state.bankQueue;
+    var idx = state.sprintActive ? state.sprintIndex : state.bankIndex;
+    var stepAnswers = state.sprintActive ? state.sprintStepAnswers : state.bankStepAnswers;
 
-    dom.bankStage.innerHTML = buildQuestionCardHtml({
+    if (!queue.length) {
+      stage.innerHTML = '<div class="empty-card"><h3 class="summary-title">لا توجد أسئلة مطابقة</h3></div>';
+      return;
+    }
+
+    if (idx >= queue.length) idx = queue.length - 1;
+    var q = QUESTION_MAP[queue[idx]];
+    var ans = stepAnswers[idx];
+
+    stage.innerHTML = renderQuestionCard({
       question: q,
-      index: state.bankIndex,
-      total: state.bankQueue.length,
-      answerRecord: ans,
-      context: 'bank',
-      canGoPrev: state.bankIndex > 0,
-      nextLabel: state.bankIndex < state.bankQueue.length - 1 ? 'التالي' : 'إعادة'
+      index: idx,
+      total: queue.length,
+      answerObj: ans,
+      isSprint: state.sprintActive,
+      showTimer: state.autoTimerTarget === 'bank' && state.autoTimerId !== null
     });
 
-    bindBankCardEvents(q);
+    bindCardEvents(stage, 'bank');
   }
 
-  function bindBankCardEvents(q) {
-    var optBtns = dom.bankStage.querySelectorAll('[data-option-key]');
-    for (var i = 0; i < optBtns.length; i++) {
-      optBtns[i].addEventListener('click', function () {
-        handleBankAnswer(q, this.getAttribute('data-option-key'));
-      });
-    }
-
-    var translateBtn = dom.bankStage.querySelector('[data-translate-btn]');
-    if (translateBtn) {
-      translateBtn.addEventListener('click', function () {
-        triggerTranslation(q, 'bank');
-      });
-    }
-
-    var prevBtn = dom.bankStage.querySelector('[data-nav="prev"]');
-    var nextBtn = dom.bankStage.querySelector('[data-nav="next"]');
-    if (prevBtn) prevBtn.addEventListener('click', goBankPrev);
-    if (nextBtn) nextBtn.addEventListener('click', goBankNext);
-  }
-
-  function handleBankAnswer(q, selectedKey) {
-    if (state.bankAnswers[q.id]) return;
-
-    var isCorrect = selectedKey === q.answer;
-    state.bankAnswers[q.id] = { selected: selectedKey, isCorrect: isCorrect };
-
-    if (!isCorrect) {
-      Store.recordWrong(q.id);
-      updateMistakesBadge();
-    }
-
-    renderBank();
-  }
-
-  function goBankNext() {
-    clearTranslationTimer();
-    if (state.bankQueue.length === 0) return;
-    if (state.bankIndex < state.bankQueue.length - 1) {
-      state.bankIndex++;
-    } else {
-      state.bankIndex = 0;
-    }
-    renderBank();
-  }
-
-  function goBankPrev() {
-    clearTranslationTimer();
-    if (state.bankIndex > 0) {
-      state.bankIndex--;
-      renderBank();
-    }
-  }
-
-  /* ---------------------------- TAB 2: Adaptive Mistakes Engine ---------------------------- */
-  function buildMistakeDrillQueue(startQuestionId) {
-    var active = Store.getActiveMistakes();
-    var ids = active.map(function (m) { return m.id; });
-
-    if (startQuestionId) {
-      var idx = ids.indexOf(startQuestionId);
-      if (idx > 0) {
-        ids.splice(idx, 1);
-        ids.unshift(startQuestionId);
+  function renderSprintSummary(stage) {
+    var total = state.sprintQueue.length || 15;
+    var sprintCorrect = 0;
+    for (var i = 0; i < total; i++) {
+      if (state.sprintStepAnswers[i] && state.sprintStepAnswers[i].isCorrect) {
+        sprintCorrect += 1;
       }
     }
+    var sprintAccuracy = (sprintCorrect / total) * 100;
 
-    state.drillQueue = ids;
-    state.drillIndex = 0;
-    state.drillCurrentResult = null;
-    state.drillHistory = [];
-  }
-
-  function renderMistakesStats() {
-    var active = Store.getActiveMistakes();
-    var mastered = Store.getMasteredMistakes();
-    var most = Store.getMostMissed();
-    var mostQ = most ? QUESTION_MAP[most.id] : null;
-    var mostActive = most && !most.mastered;
-
-    dom.clearMistakesBtn.hidden = (active.length === 0 && mastered.length === 0);
-
-    var mostCardContent = mostQ
-      ? '<span class="stat-label">الأكثر تكراراً</span>' +
-        '<span class="stat-value-sm" dir="ltr">' + (mostQ.type === 'mcq' ? 'MCQ #' : 'T/F #') + mostQ.num + ' • ×' + most.wrongCount + '</span>'
-      : '<span class="stat-label">الأكثر تكراراً</span>' +
-        '<span class="stat-value-sm">—</span>';
-
-    dom.mistakesStats.innerHTML =
-      '<div class="stat-card">' +
-        '<span class="stat-label">نشطة</span>' +
-        '<span class="stat-value is-crimson">' + active.length + '</span>' +
-      '</div>' +
-      '<div class="stat-card">' +
-        '<span class="stat-label">مُتقَنة</span>' +
-        '<span class="stat-value is-success">' + mastered.length + '</span>' +
-      '</div>' +
-      '<button type="button" class="stat-card" id="most-missed-btn" ' + (mostActive ? '' : 'disabled') + '>' +
-        mostCardContent +
-      '</button>';
-
-    var mostBtn = document.getElementById('most-missed-btn');
-    if (mostBtn && mostActive && mostQ) {
-      mostBtn.addEventListener('click', function () {
-        jumpToMistakeDrill(mostQ.id);
-      });
+    var bankCorrectCount = 0;
+    var historyKeys = Object.keys(state.bankHistory);
+    for (var h = 0; h < historyKeys.length; h++) {
+      if (state.bankHistory[historyKeys[h]].isCorrect) bankCorrectCount += 1;
     }
+    var bankMasteryPct = QUESTIONS.length > 0 ? (bankCorrectCount / QUESTIONS.length) * 100 : 0;
+    var mistakePenalty = Math.min(25, getPriorityMistakeIds().length * 1.5);
+    var readiness = Math.max(
+      0,
+      Math.min(100, Math.round(sprintAccuracy * 0.72 + bankMasteryPct * 0.28 - mistakePenalty * 0.35))
+    );
+
+    stage.innerHTML =
+      '<div class="summary-card">' +
+        '<div class="readiness-ring">' +
+          '<div class="readiness-val" dir="ltr">' + readiness + '%</div>' +
+          '<div class="readiness-lbl">الجاهزية</div>' +
+        '</div>' +
+        '<h2 class="summary-title">اكتمل تحدي 15 سؤال</h2>' +
+        '<p class="summary-sub">تم ترتيب الأسئلة وفق أولوية الأخطاء وتثبيت الذاكرة السريعة.</p>' +
+        '<div class="summary-metrics">' +
+          '<div class="metric-box"><div class="metric-num score-ok" dir="ltr">' + sprintCorrect + ' / ' + total + '</div><div class="metric-lbl">نتيجة الجولة</div></div>' +
+          '<div class="metric-box"><div class="metric-num" dir="ltr">' + Math.round(sprintAccuracy) + '%</div><div class="metric-lbl">الدقة</div></div>' +
+          '<div class="metric-box"><div class="metric-num score-bad" dir="ltr">' + getPriorityMistakeIds().length + '</div><div class="metric-lbl">متبقي في أخطائي</div></div>' +
+        '</div>' +
+        '<div class="summary-actions">' +
+          '<button type="button" id="sprint-again-btn" class="primary-btn">جولة 15 جديدة</button>' +
+          '<button type="button" id="sprint-back-btn" class="ctrl-btn">العودة لبنك الأسئلة</button>' +
+        '</div>' +
+      '</div>';
+
+    var againBtn = document.getElementById('sprint-again-btn');
+    if (againBtn) againBtn.addEventListener('click', startSprint);
+    var backBtn = document.getElementById('sprint-back-btn');
+    if (backBtn) backBtn.addEventListener('click', exitSprint);
   }
 
-  function renderMistakes() {
-    updateMistakesBadge();
-    renderMistakesStats();
+  /* ------------------------------------------------------------------------
+     Tab 2: Mistakes Engine Stage
+     ------------------------------------------------------------------------ */
 
-    dom.modeDrillBtn.classList.toggle('is-active', state.mistakesMode === 'drill');
-    dom.modeListBtn.classList.toggle('is-active', state.mistakesMode === 'list');
+  function renderMistakesTab() {
+    var statsEl = document.getElementById('mistakes-stats');
+    var stageEl = document.getElementById('mistakes-stage');
+    var clearBtn = document.getElementById('clear-mistakes-btn');
+    var drillBtn = document.getElementById('mode-drill-btn');
+    var listBtn = document.getElementById('mode-list-btn');
+    if (!statsEl || !stageEl) return;
+
+    if (drillBtn) drillBtn.classList.toggle('is-active', state.mistakesMode === 'drill');
+    if (listBtn) listBtn.classList.toggle('is-active', state.mistakesMode === 'list');
+
+    var ids = getPriorityMistakeIds();
+    if (clearBtn) clearBtn.hidden = ids.length === 0;
+
+    var s1 = 0, s2 = 0, s3 = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var st = state.mistakes[ids[i]].stage || 1;
+      if (st === 1) s1 += 1;
+      else if (st === 2) s2 += 1;
+      else s3 += 1;
+    }
+
+    statsEl.innerHTML =
+      '<div class="stat-tile"><div class="stat-tile-val" dir="ltr">' + ids.length + '</div><div class="stat-tile-lbl">إجمالي الأخطاء النشطة</div></div>' +
+      '<div class="stat-tile"><div class="stat-tile-val score-bad" dir="ltr">' + s1 + '</div><div class="stat-tile-lbl">المستوى 1 (حرج · بعد 3 أسئلة)</div></div>' +
+      '<div class="stat-tile"><div class="stat-tile-val" style="color:var(--amber)" dir="ltr">' + s2 + '</div><div class="stat-tile-lbl">المستوى 2 (متوسط · بعد 7 أسئلة)</div></div>' +
+      '<div class="stat-tile"><div class="stat-tile-val score-ok" dir="ltr">' + s3 + '</div><div class="stat-tile-lbl">المستوى 3 (آخر تثبيت للخروج)</div></div>';
+
+    if (ids.length === 0) {
+      stageEl.innerHTML =
+        '<div class="empty-card">' +
+          '<h2 class="summary-title">سجل أخطائي نظيف تماماً</h2>' +
+          '<p class="summary-sub">أي سؤال تخطئ فيه في البنك أو التحدي يُحفظ هنا تلقائياً بصمت، ولا يخرج إلا بعد 3 إجابات صحيحة متتالية.</p>' +
+          '<button type="button" id="go-bank-btn" class="primary-btn">الانتقال إلى بنك الأسئلة</button>' +
+        '</div>';
+      var goBank = document.getElementById('go-bank-btn');
+      if (goBank) {
+        goBank.addEventListener('click', function () {
+          switchTab('bank');
+        });
+      }
+      return;
+    }
 
     if (state.mistakesMode === 'list') {
-      renderMistakesList();
-    } else {
-      renderMistakesDrill();
-    }
-  }
-
-  function renderMistakesDrill() {
-    var active = Store.getActiveMistakes();
-
-    // If no current result and queue empty/exhausted, rebuild or show celebratory empty state
-    if (!state.drillCurrentResult && (state.drillQueue.length === 0 || state.drillIndex >= state.drillQueue.length)) {
-      if (active.length === 0) {
-        var masteredCount = Store.getMasteredMistakes().length;
-        dom.mistakesStage.innerHTML =
-          '<div class="empty-card">' +
-            '<div class="empty-icon">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>' +
+      var listHtml = '<div class="mistakes-list">';
+      for (var j = 0; j < ids.length; j++) {
+        var q = QUESTION_MAP[ids[j]];
+        var entry = state.mistakes[ids[j]];
+        var ansOpt = q.options.filter(function (o) { return o.letter === q.answer; })[0];
+        listHtml +=
+          '<article class="mistake-item">' +
+            '<div class="mistake-item-head">' +
+              '<span class="source-pill">' + q.sourceLabel + ' · Q' + q.num + ' · أخطاء: ' + (entry.wrongCount || 1) + '</span>' +
+              renderLeitnerDotsHtml(q.id) +
             '</div>' +
-            '<h3 class="empty-title">' + (masteredCount > 0 ? 'تم إتقان الكل' : 'لا توجد أخطاء') + '</h3>' +
-            '<button type="button" class="nav-btn nav-btn-primary" id="go-bank-from-empty">بنك الأسئلة</button>' +
-          '</div>';
-        var goBtn = document.getElementById('go-bank-from-empty');
-        if (goBtn) {
-          goBtn.addEventListener('click', function () {
-            switchTab('bank');
-          });
-        }
-        return;
+            '<div class="mistake-item-q" dir="ltr">' + q.qHtml + '</div>' +
+            '<div class="mistake-item-ans" dir="ltr">' + q.answer + ') ' + (ansOpt ? ansOpt.html : '') + '</div>' +
+            '<div class="mental-hook"><span class="mental-hook-tag">مفتاح الحفظ</span><span>' + q.hook + '</span></div>' +
+          '</article>';
       }
-
-      buildMistakeDrillQueue();
+      listHtml += '</div>';
+      stageEl.innerHTML = listHtml;
+      return;
     }
 
-    var qid = state.drillQueue[state.drillIndex];
-    var q = QUESTION_MAP[qid];
-    if (!q) {
-      buildMistakeDrillQueue();
-      if (state.drillQueue.length === 0) {
-        renderMistakesDrill();
-        return;
-      }
-      qid = state.drillQueue[state.drillIndex];
-      q = QUESTION_MAP[qid];
+    // Drill mode
+    if (state.mistakesQueue.length === 0) {
+      rebuildMistakesQueue();
+    }
+    if (state.mistakesIndex >= state.mistakesQueue.length) {
+      state.mistakesQueue = getPriorityMistakeIds();
+      state.mistakesIndex = 0;
+      state.mistakesStepAnswers = {};
     }
 
-    var meta = Store.getMistake(qid) || { id: qid, wrongCount: 1, streak: 0, mastered: false };
-    var res = state.drillCurrentResult;
-    var extraFeedback = '';
-
-    if (res) {
-      if (res.isCorrect) {
-        if (res.justMastered) {
-          extraFeedback = '<span class="feedback-sub">مُتقَن 2/2</span>';
-        } else {
-          extraFeedback = '<span class="feedback-sub" dir="ltr">' + res.streakAfter + '/2</span>';
-        }
-      } else {
-        extraFeedback = '<span class="feedback-sub">يُعاد قريباً</span>';
-      }
+    var activeId = state.mistakesQueue[state.mistakesIndex];
+    var activeQ = QUESTION_MAP[activeId];
+    if (!activeQ) {
+      rebuildMistakesQueue();
+      activeId = state.mistakesQueue[0];
+      activeQ = QUESTION_MAP[activeId];
     }
 
-    var hasMore = state.drillIndex < state.drillQueue.length - 1 || Store.getActiveMistakes().length > 0;
-
-    dom.mistakesStage.innerHTML = buildQuestionCardHtml({
-      question: q,
-      index: state.drillIndex,
-      total: state.drillQueue.length,
-      answerRecord: res,
-      context: 'mistakes',
-      mistakeMeta: meta,
-      displayStreak: res ? res.streakAfter : meta.streak,
-      extraFeedbackHtml: extraFeedback,
-      showRemoveBtn: !meta.mastered,
-      canGoPrev: state.drillHistory.length > 0,
-      nextLabel: hasMore ? 'التالي' : 'إنهاء'
+    stageEl.innerHTML = renderQuestionCard({
+      question: activeQ,
+      index: state.mistakesIndex,
+      total: state.mistakesQueue.length,
+      answerObj: state.mistakesStepAnswers[state.mistakesIndex],
+      isSprint: false,
+      showTimer: state.autoTimerTarget === 'mistakes' && state.autoTimerId !== null
     });
 
-    bindMistakeCardEvents(q);
+    bindCardEvents(stageEl, 'mistakes');
   }
 
-  function bindMistakeCardEvents(q) {
-    var optBtns = dom.mistakesStage.querySelectorAll('[data-option-key]');
+  /* ------------------------------------------------------------------------
+     Card Interaction Handlers (Answer, Reveal, Nav, Highlight)
+     ------------------------------------------------------------------------ */
+
+  function handleOptionSelect(letter, target) {
+    if (target === 'bank') {
+      var queue = state.sprintActive ? state.sprintQueue : state.bankQueue;
+      var idx = state.sprintActive ? state.sprintIndex : state.bankIndex;
+      var stepAnswers = state.sprintActive ? state.sprintStepAnswers : state.bankStepAnswers;
+      if (stepAnswers[idx]) return;
+
+      var q = QUESTION_MAP[queue[idx]];
+      if (!q) return;
+      var isCorrect = letter === q.answer;
+      stepAnswers[idx] = { selected: letter, isCorrect: isCorrect };
+      state.bankHistory[q.id] = { selected: letter, isCorrect: isCorrect };
+
+      recordAnswerOutcome(q.id, isCorrect, queue, idx, stepAnswers);
+      if (isCorrect && (state.sprintActive || idx < queue.length - 1)) {
+        startAutoAdvance('bank');
+      }
+      renderControls();
+      renderBankStage();
+    } else if (target === 'mistakes') {
+      var mIdx = state.mistakesIndex;
+      if (state.mistakesStepAnswers[mIdx]) return;
+      var mId = state.mistakesQueue[mIdx];
+      var mQ = QUESTION_MAP[mId];
+      if (!mQ) return;
+
+      var mCorrect = letter === mQ.answer;
+      state.mistakesStepAnswers[mIdx] = { selected: letter, isCorrect: mCorrect };
+      state.bankHistory[mQ.id] = { selected: letter, isCorrect: mCorrect };
+
+      recordAnswerOutcome(mQ.id, mCorrect, state.mistakesQueue, mIdx, state.mistakesStepAnswers);
+      if (mCorrect && getPriorityMistakeIds().length > 0) {
+        startAutoAdvance('mistakes');
+      }
+      renderMistakesTab();
+    }
+  }
+
+  function goNextBank(fromTimer) {
+    if (!fromTimer) clearAutoAdvance();
+    var queue = state.sprintActive ? state.sprintQueue : state.bankQueue;
+    var idx = state.sprintActive ? state.sprintIndex : state.bankIndex;
+
+    if (state.sprintActive) {
+      if (idx >= queue.length - 1) {
+        state.sprintFinished = true;
+        renderBankStage();
+        return;
+      }
+      state.sprintIndex += 1;
+    } else {
+      if (idx >= queue.length - 1) return;
+      state.bankIndex += 1;
+    }
+
+    state.cardRevealed = !state.blurOptions;
+    renderBankStage();
+  }
+
+  function goPrevBank() {
+    clearAutoAdvance();
+    if (state.sprintActive) {
+      if (state.sprintIndex <= 0) return;
+      state.sprintIndex -= 1;
+    } else {
+      if (state.bankIndex <= 0) return;
+      state.bankIndex -= 1;
+    }
+    state.cardRevealed = !state.blurOptions;
+    renderBankStage();
+  }
+
+  function goNextMistake(fromTimer) {
+    if (!fromTimer) clearAutoAdvance();
+    if (state.mistakesIndex < state.mistakesQueue.length - 1) {
+      state.mistakesIndex += 1;
+    } else {
+      var remaining = getPriorityMistakeIds();
+      if (remaining.length === 0) {
+        renderMistakesTab();
+        return;
+      }
+      state.mistakesQueue = remaining;
+      state.mistakesIndex = 0;
+      state.mistakesStepAnswers = {};
+    }
+    state.cardRevealed = !state.blurOptions;
+    renderMistakesTab();
+  }
+
+  function goPrevMistake() {
+    clearAutoAdvance();
+    if (state.mistakesIndex <= 0) return;
+    state.mistakesIndex -= 1;
+    state.cardRevealed = !state.blurOptions;
+    renderMistakesTab();
+  }
+
+  function bindCardEvents(stageEl, target) {
+    var optBtns = stageEl.querySelectorAll('.opt-btn');
     for (var i = 0; i < optBtns.length; i++) {
       optBtns[i].addEventListener('click', function () {
-        handleMistakeAnswer(q, this.getAttribute('data-option-key'));
+        var letter = this.getAttribute('data-letter');
+        handleOptionSelect(letter, target);
       });
     }
 
-    var translateBtn = dom.mistakesStage.querySelector('[data-translate-btn]');
-    if (translateBtn) {
-      translateBtn.addEventListener('click', function () {
-        triggerTranslation(q, 'mistakes');
+    var revealEl = stageEl.querySelector('[data-action="reveal-options"]');
+    if (revealEl) {
+      revealEl.addEventListener('click', function () {
+        state.cardRevealed = true;
+        if (target === 'bank') renderBankStage();
+        else renderMistakesTab();
       });
     }
 
-    var removeBtn = dom.mistakesStage.querySelector('[data-remove-mistake]');
-    if (removeBtn) {
-      removeBtn.addEventListener('click', function () {
-        removeMistakeAndAdvance(q.id);
+    var kwBtn = stageEl.querySelector('[data-action="card-highlight"]');
+    if (kwBtn) {
+      kwBtn.addEventListener('click', toggleHighlight);
+    }
+
+    var nextBtn = stageEl.querySelector('[data-action="next"]');
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function () {
+        if (target === 'bank') goNextBank(false);
+        else goNextMistake(false);
       });
     }
 
-    var prevBtn = dom.mistakesStage.querySelector('[data-nav="prev"]');
-    var nextBtn = dom.mistakesStage.querySelector('[data-nav="next"]');
-    if (prevBtn) prevBtn.addEventListener('click', goMistakePrev);
-    if (nextBtn) nextBtn.addEventListener('click', goMistakeNext);
+    var prevBtn = stageEl.querySelector('[data-action="prev"]');
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function () {
+        if (target === 'bank') goPrevBank();
+        else goPrevMistake();
+      });
+    }
   }
 
-  function handleMistakeAnswer(q, selectedKey) {
-    if (state.drillCurrentResult) return;
+  /* ------------------------------------------------------------------------
+     Global Toggles & Tab Switching
+     ------------------------------------------------------------------------ */
 
-    var isCorrect = selectedKey === q.answer;
-    var result;
-
-    if (!isCorrect) {
-      Store.recordWrong(q.id);
-
-      // In-Session Re-Queue Loop: re-insert 2–3 slots ahead in current session
-      var remaining = state.drillQueue.length - 1 - state.drillIndex;
-      var insertAt;
-      var slotsAhead;
-      if (remaining >= 2) {
-        insertAt = Math.min(state.drillIndex + 3, state.drillQueue.length);
-        slotsAhead = insertAt - state.drillIndex;
-      } else {
-        insertAt = state.drillQueue.length;
-        slotsAhead = Math.max(1, remaining + 1);
-      }
-      state.drillQueue.splice(insertAt, 0, q.id);
-
-      result = {
-        selected: selectedKey,
-        isCorrect: false,
-        streakAfter: 0,
-        justMastered: false,
-        requeuedIn: slotsAhead
-      };
-    } else {
-      var outcome = Store.recordCorrectInMistakes(q.id);
-      var streakAfter = outcome.record ? outcome.record.streak : 2;
-
-      if (outcome.justMastered) {
-        // Purge all future copies of this mastered question from current drill queue
-        var head = state.drillQueue.slice(0, state.drillIndex + 1);
-        var tail = state.drillQueue.slice(state.drillIndex + 1).filter(function (id) {
-          return id !== q.id;
-        });
-        state.drillQueue = head.concat(tail);
-      } else {
-        // Ensure question appears again later in session to complete 2/2 streak
-        var alreadyLater = state.drillQueue.slice(state.drillIndex + 1).indexOf(q.id) !== -1;
-        if (!alreadyLater) {
-          var pos = Math.min(state.drillIndex + 3, state.drillQueue.length);
-          state.drillQueue.splice(pos, 0, q.id);
-        }
-      }
-
-      result = {
-        selected: selectedKey,
-        isCorrect: true,
-        streakAfter: streakAfter,
-        justMastered: outcome.justMastered,
-        requeuedIn: 0
-      };
-    }
-
-    state.drillCurrentResult = result;
-    renderMistakes();
+  function toggleTheme() {
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    applyThemeAndHighlightAttrs();
+    saveStorage();
   }
 
-  function goMistakeNext() {
-    clearTranslationTimer();
-    if (state.drillQueue.length === 0) {
-      renderMistakes();
-      return;
+  function toggleHighlight() {
+    state.highlight = !state.highlight;
+    applyThemeAndHighlightAttrs();
+    saveStorage();
+    renderControls();
+    if (state.activeTab === 'bank') renderBankStage();
+    else if (state.activeTab === 'mistakes') renderMistakesTab();
+  }
+
+  function toggleBlurOptions() {
+    state.blurOptions = !state.blurOptions;
+    state.cardRevealed = !state.blurOptions;
+    saveStorage();
+    renderControls();
+    if (state.activeTab === 'bank') renderBankStage();
+    else if (state.activeTab === 'mistakes') renderMistakesTab();
+  }
+
+  function switchTab(tabName) {
+    clearAutoAdvance();
+    state.activeTab = tabName;
+    state.cardRevealed = !state.blurOptions;
+
+    var tabBtns = document.querySelectorAll('.tab-btn');
+    for (var i = 0; i < tabBtns.length; i++) {
+      var btn = tabBtns[i];
+      var isTarget = btn.getAttribute('data-tab') === tabName;
+      btn.classList.toggle('is-active', isTarget);
+      btn.setAttribute('aria-selected', String(isTarget));
     }
 
-    // Save current step to history for Backspace/ArrowLeft review
-    state.drillHistory.push({
-      index: state.drillIndex,
-      qid: state.drillQueue[state.drillIndex],
-      result: state.drillCurrentResult
-    });
+    var bankPanel = document.getElementById('panel-bank');
+    var mistakesPanel = document.getElementById('panel-mistakes');
+    var essayPanel = document.getElementById('panel-essay');
 
-    state.drillIndex++;
-    state.drillCurrentResult = null;
+    if (bankPanel) bankPanel.hidden = tabName !== 'bank';
+    if (mistakesPanel) mistakesPanel.hidden = tabName !== 'mistakes';
+    if (essayPanel) essayPanel.hidden = tabName !== 'essay';
 
-    if (state.drillIndex >= state.drillQueue.length) {
-      var active = Store.getActiveMistakes();
-      if (active.length > 0) {
-        buildMistakeDrillQueue();
+    if (tabName === 'bank') {
+      renderAll();
+    } else if (tabName === 'mistakes') {
+      rebuildMistakesQueue();
+      renderMistakesTab();
+    } else if (tabName === 'essay') {
+      var essayStage = document.getElementById('essay-stage');
+      if (global.PHY211_ESSAY && essayStage) {
+        global.PHY211_ESSAY.render(essayStage);
       }
     }
-
-    renderMistakes();
   }
 
-  function goMistakePrev() {
-    clearTranslationTimer();
-    if (state.drillHistory.length === 0) return;
-
-    var prev = state.drillHistory.pop();
-    state.drillIndex = prev.index;
-    if (state.drillQueue[state.drillIndex] !== prev.qid) {
-      state.drillQueue.splice(state.drillIndex, 0, prev.qid);
-    }
-    state.drillCurrentResult = prev.result;
-    renderMistakes();
-  }
-
-  function removeMistakeAndAdvance(qid) {
-    clearTranslationTimer();
-    Store.removeMistake(qid);
-
-    state.drillQueue = state.drillQueue.filter(function (id) {
-      return id !== qid;
-    });
-    state.drillHistory = state.drillHistory.filter(function (item) {
-      return item.qid !== qid;
-    });
-    state.drillCurrentResult = null;
-
-    if (state.drillIndex >= state.drillQueue.length) {
-      state.drillIndex = Math.max(0, state.drillQueue.length - 1);
-    }
-
-    renderMistakes();
-  }
-
-  function jumpToMistakeDrill(qid) {
-    clearTranslationTimer();
-    state.mistakesMode = 'drill';
-    buildMistakeDrillQueue(qid);
-    renderMistakes();
-  }
-
-  function renderMistakesList() {
-    var active = Store.getActiveMistakes();
-
-    if (active.length === 0) {
-      dom.mistakesStage.innerHTML =
-        '<div class="empty-card">' +
-          '<div class="empty-icon">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>' +
-          '</div>' +
-          '<h3 class="empty-title">لا توجد أخطاء</h3>' +
-        '</div>';
-      return;
-    }
-
-    var rowsHtml = active.map(function (rec) {
-      var q = QUESTION_MAP[rec.id];
-      if (!q) return '';
-      var sourceCode = (q.type === 'mcq' ? 'MCQ #' : 'T/F #') + q.num;
-      var streak = rec.streak || 0;
-
-      return (
-        '<article class="mistake-row">' +
-          '<div class="mistake-row-head">' +
-            '<div class="q-badges">' +
-              '<span class="badge badge-source" dir="ltr">' + sourceCode + '</span>' +
-              '<span class="badge badge-wrong" dir="ltr">×' + rec.wrongCount + '</span>' +
-              '<span class="badge badge-mastery ' + (streak === 0 ? 'is-zero' : '') + '" dir="ltr">' + streak + '/2</span>' +
-            '</div>' +
-            '<div class="mistake-row-actions">' +
-              '<button type="button" class="mini-btn mini-btn-primary" data-drill-jump="' + q.id + '">تدريب</button>' +
-              '<button type="button" class="mini-btn mini-btn-danger" data-list-remove="' + q.id + '">إزالة</button>' +
-            '</div>' +
-          '</div>' +
-          '<p class="mistake-row-q" dir="ltr">' + escapeHtml(q.question) + '</p>' +
-          '<div class="mistake-row-ans" dir="ltr">' + svgCheck() + '<span>' + escapeHtml(formatCorrectLabel(q)) + '</span></div>' +
-          '<p class="mistake-row-ar">' + escapeHtml(q.arTranslation) + '</p>' +
-        '</article>'
-      );
-    }).join('');
-
-    dom.mistakesStage.innerHTML = '<div class="mistake-list">' + rowsHtml + '</div>';
-
-    var jumpBtns = dom.mistakesStage.querySelectorAll('[data-drill-jump]');
-    for (var i = 0; i < jumpBtns.length; i++) {
-      jumpBtns[i].addEventListener('click', function () {
-        jumpToMistakeDrill(this.getAttribute('data-drill-jump'));
-      });
-    }
-
-    var rmBtns = dom.mistakesStage.querySelectorAll('[data-list-remove]');
-    for (var j = 0; j < rmBtns.length; j++) {
-      rmBtns[j].addEventListener('click', function () {
-        Store.removeMistake(this.getAttribute('data-list-remove'));
-        buildMistakeDrillQueue();
-        renderMistakes();
-      });
+  function renderAll() {
+    applyThemeAndHighlightAttrs();
+    updateMistakesBadge();
+    renderAlgoWidget();
+    renderControls();
+    if (state.activeTab === 'bank') {
+      renderBankStage();
+    } else if (state.activeTab === 'mistakes') {
+      renderMistakesTab();
+    } else if (state.activeTab === 'essay') {
+      var essayStage = document.getElementById('essay-stage');
+      if (global.PHY211_ESSAY && essayStage) {
+        global.PHY211_ESSAY.render(essayStage);
+      }
     }
   }
 
-  /* ---------------------------- Navigation & Tabs ---------------------------- */
-  function switchTab(tab) {
-    if (tab !== 'bank' && tab !== 'mistakes') return;
-    clearTranslationTimer();
-    state.activeTab = tab;
+  /* ------------------------------------------------------------------------
+     Keyboard Shortcuts (Desktop)
+     ------------------------------------------------------------------------ */
 
-    var isBank = tab === 'bank';
-    dom.tabBtnBank.classList.toggle('is-active', isBank);
-    dom.tabBtnBank.setAttribute('aria-selected', String(isBank));
-    dom.panelBank.hidden = !isBank;
-
-    dom.tabBtnMistakes.classList.toggle('is-active', !isBank);
-    dom.tabBtnMistakes.setAttribute('aria-selected', String(!isBank));
-    dom.panelMistakes.hidden = isBank;
-
-    if (isBank) {
-      renderBank();
-    } else {
-      buildMistakeDrillQueue();
-      renderMistakes();
-    }
-  }
-
-  /* ---------------------------- Global Keyboard Controller ---------------------------- */
-  function handleKeydown(e) {
+  function onKeyDown(e) {
+    var tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-    var tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) {
-      return;
-    }
+    var key = e.key;
+    var lower = key.toLowerCase();
 
-    // T -> Toggle Theme (works on Arabic & English keyboard layouts)
-    if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') {
+    if (lower === 't') {
       e.preventDefault();
-      Store.toggleTheme();
-      updateThemeUI();
+      toggleTheme();
       return;
     }
 
-    var inBank = state.activeTab === 'bank';
-    var inMistakeDrill = state.activeTab === 'mistakes' && state.mistakesMode === 'drill';
-    if (!inBank && !inMistakeDrill) return;
+    if (state.activeTab === 'essay') return;
+    if (state.activeTab === 'mistakes' && state.mistakesMode === 'list') return;
+    if (state.activeTab === 'bank' && state.sprintActive && state.sprintFinished) return;
 
-    var currentQ = null;
-    var currentAns = null;
-
-    if (inBank) {
-      currentQ = state.bankQueue[state.bankIndex] || null;
-      currentAns = currentQ ? (state.bankAnswers[currentQ.id] || null) : null;
-    } else if (inMistakeDrill) {
-      var qid = state.drillQueue[state.drillIndex];
-      currentQ = qid ? QUESTION_MAP[qid] : null;
-      currentAns = state.drillCurrentResult;
+    if (lower === 'h') {
+      e.preventDefault();
+      toggleHighlight();
+      return;
     }
 
-    // 1..4 -> Select option
-    var digitMap = { '1': 0, '2': 1, '3': 2, '4': 3 };
-    var optIndex = null;
-    if (Object.prototype.hasOwnProperty.call(digitMap, e.key)) {
-      optIndex = digitMap[e.key];
-    } else if (e.code === 'Digit1' || e.code === 'Numpad1') optIndex = 0;
-    else if (e.code === 'Digit2' || e.code === 'Numpad2') optIndex = 1;
-    else if (e.code === 'Digit3' || e.code === 'Numpad3') optIndex = 2;
-    else if (e.code === 'Digit4' || e.code === 'Numpad4') optIndex = 3;
+    if (lower === 'b') {
+      e.preventDefault();
+      toggleBlurOptions();
+      return;
+    }
 
-    if (optIndex !== null && currentQ && !currentAns) {
-      if (optIndex < currentQ.options.length) {
-        e.preventDefault();
-        var chosenKey = currentQ.options[optIndex].key;
-        if (inBank) handleBankAnswer(currentQ, chosenKey);
-        else handleMistakeAnswer(currentQ, chosenKey);
+    var target = state.activeTab === 'bank' ? 'bank' : 'mistakes';
+    var queue =
+      target === 'bank'
+        ? state.sprintActive
+          ? state.sprintQueue
+          : state.bankQueue
+        : state.mistakesQueue;
+    var idx =
+      target === 'bank'
+        ? state.sprintActive
+          ? state.sprintIndex
+          : state.bankIndex
+        : state.mistakesIndex;
+    var stepAnswers =
+      target === 'bank'
+        ? state.sprintActive
+          ? state.sprintStepAnswers
+          : state.bankStepAnswers
+        : state.mistakesStepAnswers;
+
+    var activeQ = queue[idx] ? QUESTION_MAP[queue[idx]] : null;
+    if (!activeQ) return;
+
+    var answered = Boolean(stepAnswers[idx]);
+    var isBlurredNow = state.blurOptions && !answered && !state.cardRevealed;
+
+    if (key >= '1' && key <= '6') {
+      e.preventDefault();
+      if (isBlurredNow) {
+        state.cardRevealed = true;
+        if (target === 'bank') renderBankStage();
+        else renderMistakesTab();
+        return;
+      }
+      var optIndex = parseInt(key, 10) - 1;
+      if (activeQ.options[optIndex]) {
+        handleOptionSelect(activeQ.options[optIndex].letter, target);
       }
       return;
     }
 
-    // R -> 10-second Arabic translation (when current question is answered WRONG)
-    if (e.code === 'KeyR' || e.key === 'r' || e.key === 'R') {
-      if (currentQ && currentAns && !currentAns.isCorrect) {
-        e.preventDefault();
-        triggerTranslation(currentQ, inBank ? 'bank' : 'mistakes');
+    if (key === ' ' || key === 'Enter') {
+      e.preventDefault();
+      if (isBlurredNow) {
+        state.cardRevealed = true;
+        if (target === 'bank') renderBankStage();
+        else renderMistakesTab();
+        return;
       }
+      if (target === 'bank') goNextBank(false);
+      else goNextMistake(false);
       return;
     }
 
-    // Space / Enter -> Next / Skip question
-    if (e.code === 'Space' || e.key === 'Enter') {
-      if (!currentQ) return;
+    if (key === 'Backspace' || key === 'ArrowLeft') {
       e.preventDefault();
-      if (document.activeElement && typeof document.activeElement.blur === 'function') {
-        document.activeElement.blur();
-      }
-      if (inBank) goBankNext();
-      else goMistakeNext();
-      return;
-    }
-
-    // Backspace / ArrowLeft -> Previous question
-    if (e.key === 'Backspace' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      if (inBank) goBankPrev();
-      else goMistakePrev();
+      if (target === 'bank') goPrevBank();
+      else goPrevMistake();
     }
   }
 
-  /* ---------------------------- Event Wiring ---------------------------- */
-  function bindStaticEvents() {
-    dom.tabBtnBank.addEventListener('click', function () {
-      switchTab('bank');
-    });
+  /* ------------------------------------------------------------------------
+     Init & Event Wiring
+     ------------------------------------------------------------------------ */
 
-    dom.tabBtnMistakes.addEventListener('click', function () {
-      switchTab('mistakes');
-    });
+  function init() {
+    loadStorage();
+    applyThemeAndHighlightAttrs();
+    rebuildBankQueue();
 
-    dom.themeToggle.addEventListener('click', function () {
-      Store.toggleTheme();
-      updateThemeUI();
-    });
-
-    dom.algoToggle.addEventListener('click', function () {
-      state.algoOpen = !state.algoOpen;
-      dom.algoCard.classList.toggle('is-open', state.algoOpen);
-      dom.algoToggle.setAttribute('aria-expanded', String(state.algoOpen));
-      dom.algoDrawer.hidden = !state.algoOpen;
-    });
-
-    for (var i = 0; i < dom.filterPills.length; i++) {
-      dom.filterPills[i].addEventListener('click', function () {
-        var nextFilter = this.getAttribute('data-filter');
-        if (nextFilter === state.bankFilter) return;
-        clearTranslationTimer();
-        state.bankFilter = nextFilter;
-
-        for (var j = 0; j < dom.filterPills.length; j++) {
-          dom.filterPills[j].classList.toggle(
-            'is-active',
-            dom.filterPills[j].getAttribute('data-filter') === nextFilter
-          );
-        }
-
-        buildBankQueue();
-        renderBank();
+    var tabBtns = document.querySelectorAll('.tab-btn');
+    for (var i = 0; i < tabBtns.length; i++) {
+      tabBtns[i].addEventListener('click', function () {
+        switchTab(this.getAttribute('data-tab'));
       });
     }
 
-    dom.shuffleToggle.addEventListener('click', function () {
-      clearTranslationTimer();
-      state.bankShuffled = !state.bankShuffled;
-      dom.shuffleToggle.classList.toggle('is-active', state.bankShuffled);
-      dom.shuffleToggle.setAttribute('aria-pressed', String(state.bankShuffled));
-      dom.shuffleLabel.textContent = state.bankShuffled ? 'عشوائي' : 'بالترتيب';
-      buildBankQueue();
-      renderBank();
-    });
+    var themeBtn = document.getElementById('theme-toggle');
+    if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
 
-    dom.resetBankBtn.addEventListener('click', function () {
-      clearTranslationTimer();
-      state.bankAnswers = {};
-      buildBankQueue();
-      renderBank();
-    });
+    var algoBtn = document.getElementById('algo-toggle');
+    if (algoBtn) {
+      algoBtn.addEventListener('click', function () {
+        state.algoOpen = !state.algoOpen;
+        renderAlgoWidget();
+      });
+    }
 
-    dom.modeDrillBtn.addEventListener('click', function () {
-      if (state.mistakesMode === 'drill') return;
-      clearTranslationTimer();
-      state.mistakesMode = 'drill';
-      buildMistakeDrillQueue();
-      renderMistakes();
-    });
+    var hlBtn = document.getElementById('highlight-toggle');
+    if (hlBtn) hlBtn.addEventListener('click', toggleHighlight);
 
-    dom.modeListBtn.addEventListener('click', function () {
-      if (state.mistakesMode === 'list') return;
-      clearTranslationTimer();
-      state.mistakesMode = 'list';
-      renderMistakes();
-    });
+    var blurBtn = document.getElementById('blur-toggle');
+    if (blurBtn) blurBtn.addEventListener('click', toggleBlurOptions);
 
-    dom.clearMistakesBtn.addEventListener('click', function () {
-      clearTranslationTimer();
-      if (window.confirm('مسح سجل الأخطاء؟')) {
-        Store.clearAllMistakes();
-        buildMistakeDrillQueue();
-        renderMistakes();
-      }
-    });
+    var sprintBtn = document.getElementById('sprint-toggle');
+    if (sprintBtn) {
+      sprintBtn.addEventListener('click', function () {
+        if (state.sprintActive) exitSprint();
+        else startSprint();
+      });
+    }
 
-    document.addEventListener('keydown', handleKeydown);
+    var shuffleBtn = document.getElementById('shuffle-toggle');
+    if (shuffleBtn) {
+      shuffleBtn.addEventListener('click', function () {
+        state.shuffle = !state.shuffle;
+        state.sprintActive = false;
+        state.sprintFinished = false;
+        saveStorage();
+        rebuildBankQueue();
+        renderAll();
+      });
+    }
+
+    var resetBtn = document.getElementById('reset-bank-btn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        clearAutoAdvance();
+        state.sprintActive = false;
+        state.sprintFinished = false;
+        state.bankHistory = {};
+        saveStorage();
+        rebuildBankQueue();
+        renderAll();
+      });
+    }
+
+    var drillBtn = document.getElementById('mode-drill-btn');
+    if (drillBtn) {
+      drillBtn.addEventListener('click', function () {
+        clearAutoAdvance();
+        state.mistakesMode = 'drill';
+        state.cardRevealed = !state.blurOptions;
+        renderMistakesTab();
+      });
+    }
+
+    var listBtn = document.getElementById('mode-list-btn');
+    if (listBtn) {
+      listBtn.addEventListener('click', function () {
+        clearAutoAdvance();
+        state.mistakesMode = 'list';
+        renderMistakesTab();
+      });
+    }
+
+    var clearMistakesBtn = document.getElementById('clear-mistakes-btn');
+    if (clearMistakesBtn) {
+      clearMistakesBtn.addEventListener('click', function () {
+        clearAutoAdvance();
+        state.mistakes = {};
+        state.mistakesQueue = [];
+        state.mistakesStepAnswers = {};
+        saveStorage();
+        updateMistakesBadge();
+        renderMistakesTab();
+      });
+    }
+
+    document.addEventListener('keydown', onKeyDown);
+    renderAll();
   }
 
-  /* ---------------------------- Init ---------------------------- */
-  function init() {
-    updateThemeUI();
-    renderAlgorithmStats();
-    updateMistakesBadge();
-    buildBankQueue();
-    bindStaticEvents();
-    renderBank();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
   }
-
-  init();
-})();
+})(window);

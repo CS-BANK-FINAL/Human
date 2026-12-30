@@ -1,20 +1,24 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="light">
+<html lang="ar" dir="rtl" data-theme="light" data-highlight="on">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="بنك أسئلة Introduction to Law &amp; Human Rights — بصمجة التيست.">
-  <meta name="theme-color" content="#DC2626">
-  <title>Introduction to Law &amp; Human Rights — بصمجة التيست</title>
+  <meta name="description" content="Physics II (PHY211) — بصمجة التيست.">
+  <meta name="theme-color" content="#4F46E5">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234F46E5'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23FEF08A' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23FFFFFF'/%3E%3C/svg%3E">
+  <title>Physics II (PHY211) — بصمجة التيست</title>
 
   <script>
     (function () {
       try {
-        var raw = localStorage.getItem('hr_bank_v1');
+        var raw = localStorage.getItem('phy211_bank_v1');
         if (raw) {
           var parsed = JSON.parse(raw);
           if (parsed && (parsed.theme === 'dark' || parsed.theme === 'light')) {
             document.documentElement.setAttribute('data-theme', parsed.theme);
+          }
+          if (parsed && parsed.highlight === false) {
+            document.documentElement.setAttribute('data-highlight', 'off');
           }
         }
       } catch (e) {}
@@ -29,8 +33,8 @@
 <body>
   <header class="site-header">
     <div class="header-inner">
-      <div class="brand" aria-label="Introduction to Law and Human Rights">
-        <div class="brand-title" dir="ltr">Introduction to Law &amp; Human Rights</div>
+      <div class="brand">
+        <div class="brand-title" dir="ltr">Physics II (PHY211)</div>
         <div class="brand-subtitle">بصمجة التيست</div>
       </div>
 
@@ -66,10 +70,27 @@
           <span>أخطائي</span>
           <span id="mistakes-badge" class="tab-badge" aria-live="polite">0</span>
         </button>
+
+        <button
+          id="tab-btn-essay"
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-essay"
+          data-tab="essay"
+        >
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <path d="M12 3a14 14 0 0 1 0 18"></path>
+          </svg>
+          <span>المقالي (5 درجات)</span>
+        </button>
       </nav>
 
       <div class="header-actions">
-        <button id="theme-toggle" type="button" class="theme-toggle" aria-label="تبديل المظهر أبيض أو أسود" title="تبديل المظهر (T)">
+        <button id="theme-toggle" type="button" class="theme-toggle" aria-label="تبديل المظهر الفاتح أو الداكن" title="تبديل المظهر (T)">
           <span class="theme-icon theme-icon-sun" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="4"></circle>
@@ -88,8 +109,6 @@
               <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
             </svg>
           </span>
-          <span id="theme-label" class="theme-label">داكن</span>
-          <kbd class="keycap">T</kbd>
         </button>
       </div>
     </div>
@@ -98,7 +117,7 @@
   <main class="app-shell">
     <!-- TAB 1: بنك الأسئلة -->
     <section id="panel-bank" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-bank">
-      <!-- Answer Pattern Algorithm Bar -->
+      <!-- Collapsible Answer Pattern Algorithm Widget -->
       <div class="algo-card">
         <button id="algo-toggle" type="button" class="algo-toggle" aria-expanded="false" aria-controls="algo-drawer">
           <div class="algo-toggle-main">
@@ -110,49 +129,73 @@
               </svg>
             </span>
             <span class="algo-title">خوارزمية الإجابات</span>
-            <span id="algo-summary-pill" class="algo-pill">96.7% C أو B</span>
+            <span id="algo-summary-pill" class="algo-pill">جاري الحساب...</span>
           </div>
           <svg class="algo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
         </button>
-
         <div id="algo-drawer" class="algo-drawer" hidden></div>
       </div>
 
-      <!-- Compact Filters & Session Controls -->
-      <div class="controls-bar">
-        <div class="filter-pills" role="group" aria-label="تصفية الأسئلة">
-          <button type="button" class="filter-pill is-active" data-filter="all">الكل <span class="pill-count">(120)</span></button>
-          <button type="button" class="filter-pill" data-filter="mcq">اختياري <span class="pill-count">(60)</span></button>
-          <button type="button" class="filter-pill" data-filter="tf">صح وخطأ <span class="pill-count">(60)</span></button>
-        </div>
+      <!-- Clean 2-Row Filter & Cognitive Controls -->
+      <div class="controls-stack">
+        <!-- Row 1: Source -->
+        <div id="source-filters" class="filter-row" role="group" aria-label="تصفية حسب المصدر"></div>
 
-        <div class="controls-actions">
-          <button id="shuffle-toggle" type="button" class="ctrl-btn" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="16 3 21 3 21 8"></polyline>
-              <line x1="4" y1="20" x2="21" y2="3"></line>
-              <polyline points="21 16 21 21 16 21"></polyline>
-              <line x1="15" y1="15" x2="21" y2="21"></line>
-              <line x1="4" y1="4" x2="9" y2="9"></line>
-            </svg>
-            <span id="shuffle-label">بالترتيب</span>
-          </button>
+        <!-- Row 2: Cognitive Tools & Controls -->
+        <div class="tools-row">
+          <div class="tools-group">
+            <button id="highlight-toggle" type="button" class="ctrl-btn is-active" aria-pressed="true" title="تبديل الهايلايت الأصفر (H)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 11-6 6v3h9l3-3"></path>
+                <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path>
+              </svg>
+              <span>هايلايت</span>
+            </button>
+
+            <button id="blur-toggle" type="button" class="ctrl-btn" aria-pressed="false" title="الاستدعاء النشط — إخفاء الخيارات (B)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
+                <line x1="2" y1="2" x2="22" y2="22"></line>
+              </svg>
+              <span>إخفاء الخيارات</span>
+            </button>
+
+            <button id="sprint-toggle" type="button" class="ctrl-btn ctrl-btn-sprint" aria-pressed="false" title="جولة تركيز سريعة من 15 سؤالاً">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+              </svg>
+              <span>تحدي 15</span>
+            </button>
+
+            <button id="shuffle-toggle" type="button" class="ctrl-btn" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="16 3 21 3 21 8"></polyline>
+                <line x1="4" y1="20" x2="21" y2="3"></line>
+                <polyline points="21 16 21 21 16 21"></polyline>
+                <line x1="15" y1="15" x2="21" y2="21"></line>
+                <line x1="4" y1="4" x2="9" y2="9"></line>
+              </svg>
+              <span>خلط</span>
+            </button>
+
+            <button id="reset-bank-btn" type="button" class="ctrl-btn ctrl-btn-ghost" title="إعادة التقدم">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+              </svg>
+              <span>إعادة</span>
+            </button>
+          </div>
 
           <div id="session-score" class="score-chip" aria-live="polite">
             <span class="score-ok">صح 0</span>
             <span class="score-sep">•</span>
             <span class="score-bad">خطأ 0</span>
           </div>
-
-          <button id="reset-bank-btn" type="button" class="ctrl-btn ctrl-btn-ghost" title="إعادة">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
-              <path d="M3 3v5h5"></path>
-            </svg>
-            <span>إعادة</span>
-          </button>
         </div>
       </div>
 
@@ -162,10 +205,8 @@
 
     <!-- TAB 2: أخطائي -->
     <section id="panel-mistakes" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-mistakes" hidden>
-      <!-- Mistakes Telemetry Header -->
       <div id="mistakes-stats" class="mistakes-stats"></div>
 
-      <!-- Mistakes Sub-Mode Switcher -->
       <div class="mistakes-toolbar">
         <div class="mode-switcher" role="group" aria-label="وضع مراجعة الأخطاء">
           <button id="mode-drill-btn" type="button" class="mode-btn is-active" data-mode="drill">
@@ -198,28 +239,34 @@
         </button>
       </div>
 
-      <!-- Mistakes Stage -->
       <div id="mistakes-stage" class="stage"></div>
+    </section>
+
+    <!-- TAB 3: المقالي (5 درجات) -->
+    <section id="panel-essay" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-essay" hidden>
+      <div id="essay-stage" class="stage"></div>
     </section>
   </main>
 
-  <!-- Desktop Keyboard Hint Bar (Hidden on Touch/Mobile) -->
+  <!-- Desktop Keyboard Hint Bar (Automatically hidden on touch/mobile) -->
   <footer class="kbd-bar" aria-label="اختصارات لوحة المفاتيح">
     <div class="kbd-bar-inner">
-      <span class="kbd-item"><kbd>1</kbd>–<kbd>4</kbd> اختيار</span>
+      <span class="kbd-item"><kbd>1</kbd>–<kbd>6</kbd> اختيار</span>
+      <span class="kbd-sep">•</span>
+      <span class="kbd-item"><kbd>H</kbd> هايلايت</span>
+      <span class="kbd-sep">•</span>
+      <span class="kbd-item"><kbd>B</kbd> إخفاء الخيارات</span>
       <span class="kbd-sep">•</span>
       <span class="kbd-item"><kbd>Space</kbd> / <kbd>Enter</kbd> التالي</span>
       <span class="kbd-sep">•</span>
       <span class="kbd-item"><kbd>←</kbd> / <kbd>Backspace</kbd> السابق</span>
       <span class="kbd-sep">•</span>
-      <span class="kbd-item"><kbd>R</kbd> ترجمة</span>
-      <span class="kbd-sep">•</span>
-      <span class="kbd-item"><kbd>T</kbd> تبديل المظهر</span>
+      <span class="kbd-item"><kbd>T</kbd> المظهر</span>
     </div>
   </footer>
 
-  <script src="./js/data.js"></script>
-  <script src="./js/store.js"></script>
+  <script src="./js/questions.js"></script>
+  <script src="./js/essay.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>
